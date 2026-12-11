@@ -15,37 +15,48 @@ leds-sj201-dkms drives the 12-LED ring of the SJ201 board, the audio board of th
 | systemd units | `systemd/` | Show the boot progress on the ring, stage by stage, and an amber wipe at shutdown. |
 | PHAL plugin | `ovos_phal_plugin_sj201_leds/` | Shows the OVOS state on the ring: listening, thinking, speaking, muted and a volume meter. The ring brightness follows the volume. |
 
-No part runs as root after the install. A udev rule lets the group `gpio` write the sysfs files.
+The PHAL plugin and other user programs need no root. A udev rule lets the group `gpio` write the sysfs files.
 
 ## Install
 
 On the Mark II, as a user in the group `gpio`:
 
 ```bash
-sudo apt install dkms device-tree-compiler linux-headers-$(uname -r)
+sudo apt install dkms device-tree-compiler linux-headers-rpi-v8 linux-headers-$(uname -r)
 cd driver && make sj201-leds.dtbo
 sudo ./install.sh
 sudo sed -i 's/^dtparam=audio=on$/dtparam=audio=off/' /boot/firmware/config.txt
 sudo reboot
 ```
 
-`dtparam=audio=off` is necessary: the analog audio of the Raspberry Pi uses the same PWM block. The Mark II plays audio through the SJ201, so it does not use the analog audio.
+Keep `dtparam=audio=off`: the analog audio of the Raspberry Pi drives the PWM hardware. The Mark II plays audio through the SJ201, so it does not use the analog audio.
 
-Install the PHAL plugin into the venv of OVOS or of the HiveMind voice satellite:
+Install the PHAL plugin from this repository into the venv of OVOS or of the HiveMind voice satellite:
 
 ```bash
-uv pip install ovos-phal-plugin-sj201-leds
+uv pip install --prerelease=allow -e .
 ```
 
 ## Patterns
 
 ```bash
 D=$(dirname /sys/bus/platform/drivers/leds-sj201/*/pattern)
-cat $D/patterns
-echo rainbow > $D/pattern
+echo 00c0c0 > $D/pattern_color
+echo comet > $D/pattern
 ```
 
-`patterns` lists the animations that the loaded driver has. `pattern_color`, `pattern_color2`, `pattern_period_ms`, `pattern_brightness` and `pattern_value` set the colours, the speed, the brightness and the value of the `level` and `progress` patterns.
+A cyan comet runs around the ring. `cat $D/patterns` lists all 20 patterns.
+
+## Documentation
+
+| Page | What you get there |
+| :--- | :--- |
+| [Install](docs/install.md) | The DKMS build, the overlay, the udev rule and the units |
+| [Patterns](docs/patterns.md) | The sysfs files and each pattern |
+| [Boot and shutdown](docs/boot.md) | The boot progress ring and the shutdown wipe |
+| [PHAL plugin](docs/plugin.md) | OVOS states, the volume meter and the configuration |
+| [How the driver works](docs/driver.md) | WS2812 timing, the PWM serializer and the shared PWM block |
+| [Troubleshooting](docs/troubleshooting.md) | Checks for a dark ring or a failed write |
 
 ## License
 
