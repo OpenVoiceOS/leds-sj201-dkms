@@ -22,7 +22,7 @@ No part runs as root after the install. A udev rule lets the group `gpio` write 
 On the Mark II, as a user in the group `gpio`:
 
 ```bash
-sudo apt install dkms device-tree-compiler linux-headers-$(uname -r)
+sudo apt install dkms device-tree-compiler linux-headers-rpi-v8 linux-headers-$(uname -r)
 cd driver && make sj201-leds.dtbo
 sudo ./install.sh
 sudo sed -i 's/^dtparam=audio=on$/dtparam=audio=off/' /boot/firmware/config.txt
@@ -41,11 +41,22 @@ uv pip install ovos-phal-plugin-sj201-leds
 
 ```bash
 D=$(dirname /sys/bus/platform/drivers/leds-sj201/*/pattern)
-cat $D/patterns
-echo rainbow > $D/pattern
+echo 00c0c0 > $D/pattern_color
+echo comet > $D/pattern
 ```
 
-`patterns` lists the animations that the loaded driver has. `pattern_color`, `pattern_color2`, `pattern_period_ms`, `pattern_brightness` and `pattern_value` set the colours, the speed, the brightness and the value of the `level` and `progress` patterns.
+A cyan comet runs around the ring. `cat $D/patterns` lists all 20 patterns.
+
+## Documentation
+
+| Page | What you get there |
+| :--- | :--- |
+| [Install](docs/install.md) | The DKMS build, the overlay, the udev rule and the units |
+| [Patterns](docs/patterns.md) | The sysfs files and each pattern |
+| [Boot and shutdown](docs/boot.md) | The boot progress ring and the shutdown wipe |
+| [PHAL plugin](docs/plugin.md) | OVOS states, the volume meter and the configuration |
+| [How the driver works](docs/driver.md) | WS2812 timing, the PWM serializer and the shared PWM block |
+| [Troubleshooting](docs/troubleshooting.md) | Checks for a dark ring or a failed write |
 
 ## License
 
