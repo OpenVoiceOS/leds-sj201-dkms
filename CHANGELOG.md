@@ -1,12 +1,20 @@
 # Changelog
 
-## [0.0.2a1](https://github.com/OpenVoiceOS/sj201-leds/tree/0.0.2a1) (2026-12-11)
+## [0.1.0a1](https://github.com/OpenVoiceOS/leds-sj201-dkms/tree/0.1.0a1) (2026-12-11)
 
-[Full Changelog](https://github.com/OpenVoiceOS/sj201-leds/compare/7f5048fd7e42f76ee50474cd73cb6922ba439f19...0.0.2a1)
+[Full Changelog](https://github.com/OpenVoiceOS/leds-sj201-dkms/compare/0.0.2a1...0.1.0a1)
 
 **Merged pull requests:**
 
-- feat: kernel driver, boot hooks and PHAL plugin for the SJ201 LED ring [\#1](https://github.com/OpenVoiceOS/sj201-leds/pull/1) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- feat: build the driver with DKMS [\#2](https://github.com/OpenVoiceOS/leds-sj201-dkms/pull/2) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [0.0.2a1](https://github.com/OpenVoiceOS/leds-sj201-dkms/tree/0.0.2a1) (2026-12-11)
+
+[Full Changelog](https://github.com/OpenVoiceOS/leds-sj201-dkms/compare/7f5048fd7e42f76ee50474cd73cb6922ba439f19...0.0.2a1)
+
+**Merged pull requests:**
+
+- feat: kernel driver, boot hooks and PHAL plugin for the SJ201 LED ring [\#1](https://github.com/OpenVoiceOS/leds-sj201-dkms/pull/1) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
 
 
 
