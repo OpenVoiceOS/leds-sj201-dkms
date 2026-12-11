@@ -1,0 +1,7 @@
+[Unit]
+Description=SJ201 LED ring shows a failed boot unit
+DefaultDependencies=no
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/sj201-leds-pattern pulse ff0000 1000

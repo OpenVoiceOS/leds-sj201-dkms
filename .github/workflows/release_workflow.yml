@@ -1,0 +1,23 @@
+name: Release Alpha and Propose Stable
+on:
+  pull_request:
+    types: [closed]
+    branches: [dev]
+  workflow_dispatch:
+jobs:
+  publish_alpha:
+    uses: OpenVoiceOS/gh-automations/.github/workflows/publish-alpha.yml@dev
+    secrets:
+      PYPI_TOKEN: ${{ secrets.PYPI_TOKEN }}
+    with:
+      branch: 'dev'
+      version_file: 'ovos_phal_plugin_sj201_leds/version.py'
+      update_changelog: true
+      publish_prerelease: true
+      changelog_max_issues: 100
+      publish_pypi: true
+      # Proposing a stable release opens a pull request against master, and
+      # this repository has no master branch. Turn this on together with
+      # creating one, or every merge into dev fails here and leaves an
+      # orphan release branch behind.
+      propose_release: false

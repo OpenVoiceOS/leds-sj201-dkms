@@ -1,0 +1,9 @@
+# Let group gpio write the Mark II ring LEDs.
+ACTION=="add|change", SUBSYSTEM=="leds", KERNEL=="sj201:rgb:*", \
+  RUN+="/bin/chgrp gpio /sys/class/leds/%k/brightness /sys/class/leds/%k/multi_intensity", \
+  RUN+="/bin/chmod g+w /sys/class/leds/%k/brightness /sys/class/leds/%k/multi_intensity"
+
+# The pattern attributes exist only after the driver binds, so match the bind event.
+ACTION=="bind", SUBSYSTEM=="platform", DRIVER=="leds-sj201", \
+  RUN+="/bin/chgrp gpio %S%p/pattern %S%p/pattern_color %S%p/pattern_color2 %S%p/pattern_brightness %S%p/pattern_value %S%p/pattern_period_ms", \
+  RUN+="/bin/chmod g+w %S%p/pattern %S%p/pattern_color %S%p/pattern_color2 %S%p/pattern_brightness %S%p/pattern_value %S%p/pattern_period_ms"
