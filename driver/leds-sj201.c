@@ -871,8 +871,15 @@ static const struct of_device_id sj201_of_match[] = {
 };
 MODULE_DEVICE_TABLE(of, sj201_of_match);
 
+/* At reboot and power-off the kernel calls no remove, so clear the ring here. */
+static void sj201_platform_shutdown(struct platform_device *pdev)
+{
+	sj201_shutdown(platform_get_drvdata(pdev));
+}
+
 static struct platform_driver sj201_driver = {
 	.probe = sj201_probe,
+	.shutdown = sj201_platform_shutdown,
 	.driver = {
 		.name = "leds-sj201",
 		.of_match_table = sj201_of_match,
