@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.0a2](https://github.com/OpenVoiceOS/leds-sj201-dkms/tree/0.1.0a2) (2026-12-11)
+
+[Full Changelog](https://github.com/OpenVoiceOS/leds-sj201-dkms/compare/0.1.0a1...0.1.0a2)
+
+**Merged pull requests:**
+
+- docs: README, docs index, navigation and agent hints [\#3](https://github.com/OpenVoiceOS/leds-sj201-dkms/pull/3) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.1.0a1](https://github.com/OpenVoiceOS/leds-sj201-dkms/tree/0.1.0a1) (2026-12-11)
 
 [Full Changelog](https://github.com/OpenVoiceOS/leds-sj201-dkms/compare/0.0.2a1...0.1.0a1)
