@@ -1,0 +1,40 @@
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "brcm,bcm2711";
+
+	/* GPIO12 -> ALT0 = PWM0_0 */
+	fragment@0 {
+		target = <&gpio>;
+		__overlay__ {
+			sj201_leds_pins: sj201_leds_pins {
+				brcm,pins = <12>;
+				brcm,function = <4>;
+				brcm,pull = <0>;
+			};
+		};
+	};
+
+	/*
+	 * The base DT's &pwm node stays as it is. sj201-rev10-pwm-fan enables it
+	 * for the fan (channel 2, GPIO13, 2.4 MHz clock) and pwm-bcm2835 keeps
+	 * that. This node maps the same block for channel 1. Do not enable the
+	 * overlay "pwm" or "pwm-2chan": they claim GPIO12 for pwm-bcm2835.
+	 */
+	fragment@1 {
+		target-path = "/soc";
+		__overlay__ {
+			sj201-leds {
+				compatible = "tigregotico,sj201-leds";
+				reg = <0x7e20c000 0x28>;
+				clocks = <&clocks 30>;	/* BCM2835_CLOCK_PWM */
+				assigned-clocks = <&clocks 30>;
+				assigned-clock-rates = <2400000>;
+				pinctrl-names = "default";
+				pinctrl-0 = <&sj201_leds_pins>;
+				status = "okay";
+			};
+		};
+	};
+};

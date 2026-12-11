@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ovos-phal-plugin-sj201-leds"
+dynamic = ["version"]
+description = "Shows the OVOS state on the LED ring of the SJ201 board through the leds-sj201 kernel driver"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.9"
+dependencies = ["ovos-plugin-manager", "ovos-utils"]
+
+[project.optional-dependencies]
+test = ["pytest", "ovos-bus-client"]
+
+[project.entry-points."opm.phal"]
+ovos-phal-plugin-sj201-leds = "ovos_phal_plugin_sj201_leds:SJ201LedsPlugin"
+
+[tool.setuptools.packages.find]
+include = ["ovos_phal_plugin_sj201_leds*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "ovos_phal_plugin_sj201_leds.version.__version__" }

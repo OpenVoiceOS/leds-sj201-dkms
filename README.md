@@ -1,2 +1,52 @@
-# ovos-mark2-leds
-Mycroft Mark II LED ring: kernel driver, systemd boot hooks and PHAL plugin
+# sj201-leds
+<!-- agent-hint
+covers: what sj201-leds does, how to install it, and where the parts are
+source: driver/leds-sj201.c, systemd/, ovos_phal_plugin_sj201_leds/__init__.py
+generated: no
+verify: .venv/bin/python -m pytest -q test
+see: driver/install.sh
+-->
+
+sj201-leds drives the 12-LED ring of the SJ201 board, the audio board of the Mycroft Mark II. It has three parts:
+
+| Part | Path | What it does |
+| :--- | :--- | :--- |
+| Kernel driver | `driver/` | Sends the WS2812 data through the PWM0 serializer of the Raspberry Pi 4 on GPIO 12. Each LED is a multicolor LED in `/sys/class/leds/sj201:rgb:N`. A pattern engine runs the animations in the kernel. |
+| systemd units | `systemd/` | Show the boot progress on the ring, stage by stage, and an amber wipe at shutdown. |
+| PHAL plugin | `ovos_phal_plugin_sj201_leds/` | Shows the OVOS state on the ring: listening, thinking, speaking, muted and a volume meter. The ring brightness follows the volume. |
+
+No part runs as root after the install. A udev rule lets the group `gpio` write the sysfs files.
+
+## Install
+
+On the Mark II, as a user in the group `gpio`:
+
+```bash
+sudo apt install linux-headers-$(uname -r)
+cd driver && make
+sudo ./install.sh
+sudo sed -i 's/^dtparam=audio=on$/dtparam=audio=off/' /boot/firmware/config.txt
+sudo reboot
+```
+
+`dtparam=audio=off` is necessary: the analog audio of the Raspberry Pi uses the same PWM block. The Mark II plays audio through the SJ201, so it does not use the analog audio.
+
+Install the PHAL plugin into the venv of OVOS or of the HiveMind voice satellite:
+
+```bash
+uv pip install ovos-phal-plugin-sj201-leds
+```
+
+## Patterns
+
+```bash
+D=$(dirname /sys/bus/platform/drivers/leds-sj201/*/pattern)
+cat $D/patterns
+echo rainbow > $D/pattern
+```
+
+`patterns` lists the animations that the loaded driver has. `pattern_color`, `pattern_color2`, `pattern_period_ms`, `pattern_brightness` and `pattern_value` set the colours, the speed, the brightness and the value of the `level` and `progress` patterns.
+
+## License
+
+Apache-2.0
