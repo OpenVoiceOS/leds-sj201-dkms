@@ -69,7 +69,7 @@ The driver writes the 35 words of a frame to the FIFO with interrupts off, becau
 
 ## Shared PWM block
 
-The PWM0 block has two channels. The case fan of the SJ201 uses channel 2 on GPIO13 through the kernel driver `pwm-bcm2835`. The overlay adds a second node for the same register block. The driver does not request the memory region, and it changes only the channel 1 bits of the control register, so the fan keeps working. The driver sets the PWM clock to 2.4 MHz, the rate that the fan driver also uses, and its probe fails when the rate is not 2.4 MHz.
+The PWM0 block has two channels. The case fan of the SJ201 uses channel 2 on GPIO13 through the kernel driver `pwm-bcm2835`. The overlay adds a second node for the same register block. The driver does not request the memory region, and it changes only the channel 1 bits of the control register, so the fan keeps working. The driver sets the PWM clock to 2.4 MHz, the rate that the fan driver also uses, and its probe fails when the rate is more than 2 % from 2.4 MHz.
 
 Keep `dtparam=audio=off` in `config.txt`. The analog audio of the Raspberry Pi drives the PWM hardware, and the Mark II plays audio through the SJ201.
 
