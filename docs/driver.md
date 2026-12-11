@@ -21,7 +21,7 @@ flowchart TB
     subgraph kernel["Kernel: leds-sj201"]
         A["sysfs pattern files"]
         L["12 multicolor LEDs<br/>/sys/class/leds/sj201:rgb:N"]
-        E["pattern engine<br/>one frame every 33 ms"]
+        E["pattern engine<br/>about 27 frames each second"]
         F["frame encoder and FIFO feed"]
     end
     H["BCM2711 PWM0 channel 1<br/>serializer, 2.4 MHz"] --> G["GPIO12"] --> R["SJ201 WS2812 ring"]
@@ -65,17 +65,17 @@ One LED takes 24 bits (green, red, blue), so 72 serializer bits. The ring takes 
 
 When the FIFO is empty, the serializer sends the last word again and again. If the last word has a high bit, the line does not stay low, and the LEDs never latch the frame. For this reason each frame ends with 8 zero words. They keep the line low for 107 µs, and the repeated zero word keeps it low after that. A WS2812 latches the frame after 50 µs or more of low line. The driver also waits 100 µs after a frame before it sends the next one.
 
-The driver writes the 35 words of a frame to the FIFO with interrupts off, because a gap in the data would break the timing. It polls the FIFO status for each word, with a timeout of 100 µs. One frame takes about 360 µs. On a timeout, the driver clears the FIFO and returns an error.
+The driver writes the 35 words of a frame to the FIFO with interrupts off, because a gap in the data would break the timing. It polls the FIFO status for each word, with a timeout of 100 µs. One frame takes about 470 µs: 360 µs of LED data and 107 µs of zero words. On a timeout, the driver clears the FIFO and returns an error.
 
 ## Shared PWM block
 
-The PWM0 block has two channels. The case fan of the SJ201 uses channel 2 on GPIO13 through the kernel driver `pwm-bcm2835`. The overlay adds a second node for the same register block. The driver does not request the memory region, and it changes only the channel 1 bits of the control register, so the fan keeps working. The fan overlay also sets the PWM clock to 2.4 MHz, so both drivers use the same clock rate.
+The PWM0 block has two channels. The case fan of the SJ201 uses channel 2 on GPIO13 through the kernel driver `pwm-bcm2835`. The overlay adds a second node for the same register block. The driver does not request the memory region, and it changes only the channel 1 bits of the control register, so the fan keeps working. The driver sets the PWM clock to 2.4 MHz, the rate that the fan driver also uses, and its probe fails when the rate is not 2.4 MHz.
 
-The analog audio of the Raspberry Pi also uses PWM0. `dtparam=audio=off` in `config.txt` keeps the audio driver away from the block.
+Keep `dtparam=audio=off` in `config.txt`. The analog audio of the Raspberry Pi drives the PWM hardware, and the Mark II plays audio through the SJ201.
 
 ## Pattern engine
 
-A pattern is a render function in the table `patterns[]` in `driver/leds-sj201.c`. A delayed work item calls the render function of an animated pattern every 33 ms. The function computes the 12 colours from the time since the pattern started, then the driver scales them with `pattern_brightness` and sends the frame. A static pattern (`off`, `solid`, `level`) renders once. A mutex protects the pattern state, the LED values and the FIFO feed.
+A pattern is a render function in the table `patterns[]` in `driver/leds-sj201.c`. A delayed work item calls the render function of an animated pattern every 33 ms, which the 250 Hz kernel tick rounds up to 36 ms. The function computes the 12 colours from the time since the pattern started, then the driver scales them with `pattern_brightness` and sends the frame. A static pattern (`off`, `solid`, `level`) renders once. A mutex protects the pattern state, the LED values and the FIFO feed.
 
 ---
 [← PHAL plugin](plugin.md) · [Home](index.md) · [Troubleshooting →](troubleshooting.md)

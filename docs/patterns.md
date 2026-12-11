@@ -37,7 +37,7 @@ The systemd helper does the same in one command: `sj201-leds-pattern PATTERN [RR
 2. Write the colours, the period, the brightness or the value first.
 3. Write the pattern name to `$D/pattern` last.
 
-A write to a colour, the brightness or the value changes a running pattern at once, and the animation keeps its phase. A write to `pattern` with another name starts the new pattern from the beginning.
+A write to a colour, the brightness or the value changes a running pattern at once, and the animation keeps its phase. A write to `pattern` with another name, or a write to `pattern_period_ms`, starts the animation again from its beginning.
 
 ## Pattern files
 
@@ -46,16 +46,16 @@ A write to a colour, the brightness or the value changes a running pattern at on
 | `patterns` | read | names | — | The names of all patterns, separated by spaces |
 | `pattern` | read, write | a name | `off` | The running pattern |
 | `pattern_color` | read, write | `RRGGBB`, also `#RRGGBB` or `0xRRGGBB` | module option `boot_color` | The main colour |
-| `pattern_color2` | read, write | `RRGGBB` | `000000` | The second colour of the patterns that use two colours |
+| `pattern_color2` | read, write | `RRGGBB`, also `#RRGGBB` or `0xRRGGBB` | `000000` | The second colour of the patterns that use two colours |
 | `pattern_period_ms` | read, write | 300 to 20000 | 3000 | The length of one animation cycle |
 | `pattern_brightness` | read, write | 0 to 255 | 255 | Scales the output of every pattern |
 | `pattern_value` | read, write | 0 to 100 | 0 | The percentage that `level` and `progress` show |
 
-A value out of range gives the error `Invalid argument`, and the file keeps its value.
+The driver clamps a period out of range to 300 or 20000. A brightness above 255, a value above 100, a bad colour or an unknown pattern name gives the error `Invalid argument`, and the file keeps its value.
 
 ## LED files
 
-Each LED is also a Linux multicolor LED, `/sys/class/leds/sj201:rgb:0` to `sj201:rgb:11`, with the channels `red green blue` in `multi_intensity`. A write to the `brightness` of one LED stops the pattern (`pattern` becomes `off`), so the LED files and the patterns do not fight.
+Each LED is also a Linux multicolor LED, `/sys/class/leds/sj201:rgb:0` to `sj201:rgb:11`, with the channels `red green blue` in `multi_intensity`. A write to the `brightness` or the `multi_intensity` of one LED stops the pattern (`pattern` becomes `off`), so the LED files and the patterns do not fight.
 
 ```bash
 echo "255 0 0" > /sys/class/leds/sj201:rgb:0/multi_intensity
@@ -64,7 +64,7 @@ echo 255 > /sys/class/leds/sj201:rgb:0/brightness
 
 ## Pattern reference
 
-LED 0 is the first LED of the ring. "Period" is `pattern_period_ms`. Animated patterns draw a new frame every 33 ms.
+LED 0 is the first LED of the ring. "Period" is `pattern_period_ms`. Animated patterns draw about 27 frames each second: the driver asks for a frame every 33 ms, and the kernel tick of 4 ms rounds this up to 36 ms.
 
 | Pattern | Animated | Colours | What it shows |
 | :--- | :--- | :--- | :--- |
@@ -72,7 +72,7 @@ LED 0 is the first LED of the ring. "Period" is `pattern_period_ms`. Animated pa
 | `solid` | no | color | All LEDs on |
 | `pulse` | yes | color | All LEDs fade up and down, never fully off |
 | `spin` | yes | color | One bright LED with a 3-LED tail goes round once each period |
-| `rainbow` | yes | — | All LEDs show one hue, which goes round the colour wheel once each period |
+| `rainbow` | yes | — | The 12 LEDs show the full colour wheel, which turns once each period |
 | `breathe` | yes | color | A smooth cosine fade from off to full and back |
 | `heartbeat` | yes | color | Two beats at the start of each period, the second one weaker |
 | `strobe` | yes | color | All LEDs flash for 70 ms at the start of each period |
@@ -93,7 +93,7 @@ LED 0 is the first LED of the ring. "Period" is `pattern_period_ms`. Animated pa
 
 | Option | Default | Effect |
 | :--- | :--- | :--- |
-| `boot_animation` | `0` | `1` starts `pulse` when the driver loads, before systemd starts |
+| `boot_animation` | `0` | `1` starts `pulse` when the driver loads, before the first systemd unit of this package runs |
 | `boot_color` | `0x0040ff` | The colour of `pattern_color` when the driver loads |
 
 `systemd/sj201-leds.conf` sets `boot_animation=1 boot_color=0x001040`, a dim blue.

@@ -18,7 +18,7 @@ sudo ./install.sh
 sudo reboot
 ```
 
-`install.sh` ends with the DKMS build:
+`install.sh` ends with the DKMS build. The kernel version in this example output changes with each kernel:
 
 ```text
 Building module(s)..... done.
@@ -42,7 +42,7 @@ leds-sj201 fe20c000.sj201-leds: 12 LEDs ready, PWM clock 2400000 Hz
    - It copies the overlay to `/boot/firmware/overlays/` and adds `dtoverlay=sj201-leds` to `/boot/firmware/config.txt`.
    - It installs the udev rule `99-sj201-leds.rules`, which gives the group `gpio` write access to the LED files and the pattern files.
    - It installs the helper `/usr/local/sbin/sj201-leds-pattern`, the module options `/etc/modprobe.d/sj201-leds.conf` and the systemd units, and enables them ([Boot and shutdown](boot.md)).
-4. Make sure that `/boot/firmware/config.txt` has `dtparam=audio=off`. The analog audio of the Raspberry Pi uses the same PWM block as the ring. The Mark II plays audio through the SJ201, so it does not need the analog audio.
+4. Make sure that `/boot/firmware/config.txt` has `dtparam=audio=off`. The analog audio of the Raspberry Pi drives the PWM hardware. The Mark II plays audio through the SJ201, so it does not need the analog audio.
 5. Add the user that runs OVOS to the group `gpio`: `sudo usermod -aG gpio $USER`.
 6. Reboot.
 7. Install the PHAL plugin in the venv of OVOS or of the HiveMind voice satellite ([PHAL plugin](plugin.md)).

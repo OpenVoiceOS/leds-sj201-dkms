@@ -14,7 +14,7 @@ The PHAL plugin `ovos-phal-plugin-sj201-leds` shows the state of OVOS on the rin
 Install the plugin in the venv of OVOS or of the HiveMind voice satellite, then restart the service:
 
 ```bash
-uv pip install --prerelease=allow ovos-phal-plugin-sj201-leds
+uv pip install --prerelease=allow -e /path/to/leds-sj201-dkms
 ```
 
 Say the wake word. The ring shows a blue `spin` while you speak, a purple `pulse` while OVOS thinks, and a cyan `pulse` while OVOS speaks. Then it goes off.
@@ -25,7 +25,7 @@ Say the wake word. The ring shows a blue `spin` while you speak, a purple `pulse
 2. At start, it shows one green `wipe` of 1.5 s, then the idle state. This ends the boot progress bar ([Boot and shutdown](boot.md)).
 3. For each bus message in the state table, it writes the pattern of that state.
 
-The plugin works the same in `ovos-PHAL` on a full OVOS install and inside the HiveMind voice satellite, because both put the listener and audio messages on the local bus.
+The plugin runs in `ovos-PHAL` on a full OVOS install, or inside the HiveMind voice satellite.
 
 ## States
 
@@ -50,12 +50,12 @@ While the microphone is muted, the idle state shows as `muted`, so the dim red r
 
 ## Volume
 
-The audio service answers `mycroft.volume.set`, `mycroft.volume.increase` and `mycroft.volume.decrease` with `mycroft.volume.get.response`, which holds the new volume in `percent` (0 to 1).
+The PHAL volume plugin, for example `ovos-phal-plugin-alsa`, answers `mycroft.volume.set`, `mycroft.volume.increase` and `mycroft.volume.decrease` with `mycroft.volume.get.response`, which holds the new volume in `percent` (0 to 1).
 
 - **Meter.** After one of the three requests, the ring shows `level` with color `00c0c0` on `101010` and the volume as the value: 12 LEDs at 100 %. After 2 s with no other change, the ring goes back to the current state.
 - **Brightness.** Every volume report sets `pattern_brightness` to `32 + 223 × volume`. At volume 0 the ring is dim but visible; at 100 % it is at full brightness. All later states use this brightness.
 
-A volume report with no request before it, for example the volume poll of the audio service at start, changes the brightness but does not show the meter.
+A volume report with no request before it changes the brightness but does not show the meter.
 
 ## Configuration
 
