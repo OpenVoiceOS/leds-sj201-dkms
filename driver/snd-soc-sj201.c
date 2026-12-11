@@ -74,22 +74,24 @@ static int xvf_send(struct spi_device *spi, const struct firmware *fw)
 	return 0;
 }
 
+/*
+ * XVF3510-INT v4.2: I2S slave, 48 kHz, 32-bit, 2 channels in both directions.
+ * Capture channel 0 is the ASR output, channel 1 the communications output.
+ * Playback is the AEC reference; the chip passes it on to the amplifier.
+ */
+#define XVF_STREAM(name) { \
+	.stream_name = name, \
+	.channels_min = 2, \
+	.channels_max = 2, \
+	.rates = SNDRV_PCM_RATE_48000, \
+	.formats = SNDRV_PCM_FMTBIT_S32_LE, \
+}
+
 static const struct snd_soc_dai_driver xvf_dai = {
 	.name = "xvf3510",
-	.playback = {
-		.stream_name = "Playback",
-		.channels_min = 2,
-		.channels_max = 2,
-		.rates = SNDRV_PCM_RATE_8000_192000,
-		.formats = SNDRV_PCM_FMTBIT_S16_LE | SNDRV_PCM_FMTBIT_S24_LE | SNDRV_PCM_FMTBIT_S32_LE,
-	},
-	.capture = {
-		.stream_name = "Capture",
-		.channels_min = 2,
-		.channels_max = 2,
-		.rates = SNDRV_PCM_RATE_8000_192000,
-		.formats = SNDRV_PCM_FMTBIT_S16_LE | SNDRV_PCM_FMTBIT_S24_LE | SNDRV_PCM_FMTBIT_S32_LE,
-	},
+	.playback = XVF_STREAM("Playback"),
+	.capture = XVF_STREAM("Capture"),
+	.symmetric_rate = 1,
 };
 
 static const struct snd_soc_component_driver xvf_component = {
