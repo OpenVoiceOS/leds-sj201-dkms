@@ -1,4 +1,4 @@
-# sj201-leds
+# leds-sj201-dkms
 <!-- agent-hint
 covers: what sj201-leds does, how to install it, and where the parts are
 source: driver/leds-sj201.c, systemd/, ovos_phal_plugin_sj201_leds/__init__.py
@@ -7,11 +7,11 @@ verify: .venv/bin/python -m pytest -q test
 see: driver/install.sh
 -->
 
-sj201-leds drives the 12-LED ring of the SJ201 board, the audio board of the Mycroft Mark II. It has three parts:
+leds-sj201-dkms drives the 12-LED ring of the SJ201 board, the audio board of the Mycroft Mark II. It has three parts:
 
 | Part | Path | What it does |
 | :--- | :--- | :--- |
-| Kernel driver | `driver/` | Sends the WS2812 data through the PWM0 serializer of the Raspberry Pi 4 on GPIO 12. Each LED is a multicolor LED in `/sys/class/leds/sj201:rgb:N`. A pattern engine runs the animations in the kernel. |
+| Kernel driver | `driver/` | The module `leds-sj201`, built by DKMS for each installed kernel. It sends the WS2812 data through the PWM0 serializer of the Raspberry Pi 4 on GPIO 12. Each LED is a multicolor LED in `/sys/class/leds/sj201:rgb:N`. A pattern engine runs the animations in the kernel. |
 | systemd units | `systemd/` | Show the boot progress on the ring, stage by stage, and an amber wipe at shutdown. |
 | PHAL plugin | `ovos_phal_plugin_sj201_leds/` | Shows the OVOS state on the ring: listening, thinking, speaking, muted and a volume meter. The ring brightness follows the volume. |
 
@@ -22,8 +22,8 @@ No part runs as root after the install. A udev rule lets the group `gpio` write 
 On the Mark II, as a user in the group `gpio`:
 
 ```bash
-sudo apt install linux-headers-$(uname -r)
-cd driver && make
+sudo apt install dkms device-tree-compiler linux-headers-$(uname -r)
+cd driver && make sj201-leds.dtbo
 sudo ./install.sh
 sudo sed -i 's/^dtparam=audio=on$/dtparam=audio=off/' /boot/firmware/config.txt
 sudo reboot
