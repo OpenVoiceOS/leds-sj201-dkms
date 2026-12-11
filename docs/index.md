@@ -34,5 +34,6 @@ A cyan comet runs around the ring until the next write.
 | [Patterns](patterns.md) | The sysfs files, each of the 20 patterns, and the attributes that change them |
 | [Boot and shutdown](boot.md) | The ring as a boot progress bar, stage by stage, and the shutdown wipe |
 | [PHAL plugin](plugin.md) | The OVOS states on the ring, the volume meter, and the plugin configuration |
+| [SJ201 rev 6 board](rev6-board.md) | The whole Mark II devkit board in the kernel: XVF3510 boot, amplifier, mixer, fan and buttons |
 | [How the driver works](driver.md) | WS2812 timing, the PWM serializer, the frame layout, and why the driver is in the kernel |
 | [Troubleshooting](troubleshooting.md) | What to check when the ring stays dark or a write fails |

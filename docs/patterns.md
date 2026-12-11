@@ -93,10 +93,8 @@ LED 0 is the first LED of the ring. "Period" is `pattern_period_ms`. Animated pa
 
 | Option | Default | Effect |
 | :--- | :--- | :--- |
-| `boot_animation` | `0` | `1` starts `pulse` when the driver loads, before the first systemd unit of this package runs |
+| `boot_animation` | `1` | Starts `breathe` when the driver loads, before the first systemd unit of this package runs. `0` keeps the ring dark |
 | `boot_color` | `0x0040ff` | The colour of `pattern_color` when the driver loads |
-
-`systemd/sj201-leds.conf` sets `boot_animation=1 boot_color=0x001040`, a dim blue.
 
 ---
 [← Install](install.md) · [Home](index.md) · [Boot and shutdown →](boot.md)

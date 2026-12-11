@@ -75,11 +75,11 @@ Keep `dtparam=audio=off` in `config.txt`. The analog audio of the Raspberry Pi d
 
 ## SJ201 rev 6 (Mark II devkit)
 
-This section is untested on hardware.
-
-On SJ201 rev 6, the LEDs are not WS2812 LEDs on GPIO12. A controller on I2C bus 1 at address `0x04` drives them. The same module has a second driver, `leds-sj201-rev6`, for this board. The overlay `sj201-rev6-leds.dtbo` adds a node `leds@4` with the string `tigregotico,sj201-rev6-leds` to `&i2c1`.
+On SJ201 rev 6, the LEDs are not WS2812 LEDs on GPIO12. A controller on I2C bus 1 at address `0x04` drives them. The same module has a second driver, `leds-sj201-rev6`, for this board. The overlay `sj201-rev6.dtbo` adds a node `leds@4` with the string `tigregotico,sj201-rev6-leds` to `&i2c1` ([SJ201 rev 6 board](rev6-board.md)).
 
 The pattern engine, the 12 LED class devices and the pattern files are the same as on rev 10. Only the function that sends a frame differs. For each LED that changed since the last frame, the driver sends one SMBus block write: the command byte is the LED index (0 to 11), and the data is the 3 bytes red, green, blue. This is the same as `i2cset -y 1 0x04 <led> <r> <g> <b> i`. A failed write is logged and the driver sends the next LED. The pattern files are in `/sys/bus/i2c/drivers/leds-sj201-rev6/1-0004/`. The driver turns all LEDs off at shutdown and at removal.
+
+A reset of the XVF3510 can reset the LED controller. The node has the property `tigregotico,xvf`, so the probe waits until the XVF3510 driver booted the chip. The same controller drives the case fan ([SJ201 rev 6 board](rev6-board.md#fan)).
 
 ## Pattern engine
 
