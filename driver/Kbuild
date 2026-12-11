@@ -1,1 +1,1 @@
-obj-m += leds-sj201.o
+obj-m += leds-sj201.o snd-soc-sj201.o

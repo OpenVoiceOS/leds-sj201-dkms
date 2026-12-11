@@ -1,40 +1,48 @@
 #!/bin/sh
-# Usage: install.sh [rev6]
+# Usage: install.sh [rev6 [XVF3510_FIRMWARE]]
 # Run as root from the repository's driver/ directory after `make`.
-# The default overlay is for SJ201 rev 10; "rev6" installs the I2C overlay of rev 6 instead.
+# The default overlay is for SJ201 rev 10 (LED ring only). "rev6" installs the
+# whole-board overlay of rev 6: XVF3510 boot, TAS5806, LEDs, fan and buttons.
+# Rev 6 needs the XMOS image app_xvf3510_int_spi_boot_v4_2_0.bin: give its path,
+# or put it in /lib/firmware/sj201/ first.
 # Needs the packages dkms, device-tree-compiler and the headers of the running kernel.
 set -eu
 [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
 cd "$(dirname "$0")"
+CFG=/boot/firmware/config.txt
+FW=/lib/firmware/sj201/app_xvf3510_int_spi_boot_v4_2_0.bin
 case ${1:-rev10} in
 	rev10) OVERLAY=sj201-leds ;;
-	rev6) OVERLAY=sj201-rev6-leds ;;
-	*) echo "usage: install.sh [rev6]" >&2; exit 1 ;;
+	rev6) OVERLAY=sj201-rev6 ;;
+	*) echo "usage: install.sh [rev6 [XVF3510_FIRMWARE]]" >&2; exit 1 ;;
 esac
 SYSTEMD=../systemd
 [ -d "$SYSTEMD" ] || SYSTEMD=systemd
-# DKMS rebuilds the module for each kernel that apt installs.
+if [ "$OVERLAY" = sj201-rev6 ]; then
+	[ -z "${2:-}" ] || install -D -m 644 "$2" "$FW"
+	[ -f "$FW" ] || { echo "missing $FW" >&2; exit 1; }
+fi
+# DKMS rebuilds the modules for each kernel that apt installs.
 VER=$(sed -n 's/^PACKAGE_VERSION="\(.*\)"$/\1/p' dkms.conf)
 dkms status leds-sj201/"$VER" | grep -q . && dkms remove leds-sj201/"$VER" --all
+rm -rf "/usr/src/leds-sj201-$VER"
 install -d "/usr/src/leds-sj201-$VER"
-install -m 644 leds-sj201.c Kbuild dkms.conf "/usr/src/leds-sj201-$VER/"
-rm -f "/lib/modules/$(uname -r)/extra/leds-sj201.ko"
+install -m 644 leds-sj201.c snd-soc-sj201.c Kbuild dkms.conf "/usr/src/leds-sj201-$VER/"
+rm -f "/lib/modules/$(uname -r)/extra/leds-sj201.ko" "/lib/modules/$(uname -r)/extra/snd-soc-sj201.ko"
 dkms install leds-sj201/"$VER"
 install -m 644 "$OVERLAY.dtbo" "/boot/firmware/overlays/$OVERLAY.dtbo"
-grep -qx "dtoverlay=$OVERLAY" /boot/firmware/config.txt ||
-	echo "dtoverlay=$OVERLAY" >> /boot/firmware/config.txt
-if [ "$OVERLAY" = sj201-rev6-leds ]; then
-	grep -Eqx 'dtparam=i2c_arm=on' /boot/firmware/config.txt ||
-		echo 'dtparam=i2c_arm=on' >> /boot/firmware/config.txt
+grep -qx "dtoverlay=$OVERLAY" "$CFG" || echo "dtoverlay=$OVERLAY" >> "$CFG"
+if [ "$OVERLAY" = sj201-rev6 ]; then
+	for l in dtparam=i2c_arm=on dtparam=spi=on; do
+		grep -qx "$l" "$CFG" || echo "$l" >> "$CFG"
+	done
 fi
 install -m 644 99-sj201-leds.rules /etc/udev/rules.d/99-sj201-leds.rules
 udevadm control --reload
 install -m 755 "$SYSTEMD/sj201-leds-pattern" /usr/local/sbin/sj201-leds-pattern
-install -m 644 "$SYSTEMD/sj201-leds-boot.service" "$SYSTEMD/sj201-leds-shutdown.service" \
-	"$SYSTEMD/sj201-leds-stage@.service" /etc/systemd/system/
-install -m 644 "$SYSTEMD/sj201-leds.conf" /etc/modprobe.d/sj201-leds.conf
+install -m 644 "$SYSTEMD/sj201-leds-shutdown.service" "$SYSTEMD/sj201-leds-stage@.service" /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable sj201-leds-boot.service sj201-leds-shutdown.service
+systemctl enable sj201-leds-shutdown.service
 for target in local-fs sysinit basic network-online multi-user; do
 	systemctl add-wants "$target.target" "sj201-leds-stage@$target.service"
 done

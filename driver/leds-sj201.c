@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0
+// SPDX-License-Identifier: GPL-2.0 OR MIT
 /*
  * Mycroft Mark II 12-LED ring.
  *
@@ -7,7 +7,8 @@
  *
  * SJ201 rev 6 (Mark II devkit): a controller on I2C bus 1, address 0x04,
  * takes the LEDs over. One SMBus block write sets one LED (i2c driver
- * "leds-sj201-rev6").
+ * "leds-sj201-rev6"). The same controller drives the case fan, which the
+ * driver registers as a thermal cooling device.
  *
  * Both backends share the pattern engine, the LED class devices and the
  * sysfs files; they differ only in the ring->push function.
@@ -43,6 +44,8 @@
 #include <linux/platform_device.h>
 #include <linux/random.h>
 #include <linux/spinlock.h>
+#include <linux/spi/spi.h>
+#include <linux/thermal.h>
 
 #define PWM_CTL		0x00
 #define PWM_STA		0x04
@@ -81,9 +84,9 @@
 #define TWINKLE_FALL		24
 #define TWINKLE_ODDS		40	/* an idle LED starts a twinkle with chance 1/40 per frame */
 
-static bool boot_animation;
+static bool boot_animation = true;
 module_param(boot_animation, bool, 0444);
-MODULE_PARM_DESC(boot_animation, "Pulse the ring from probe until userspace sets an LED");
+MODULE_PARM_DESC(boot_animation, "Breathe the ring from probe until userspace sets a pattern or an LED");
 static uint boot_color = 0x0040ff;
 module_param(boot_color, uint, 0444);
 MODULE_PARM_DESC(boot_color, "Default pattern colour, 0xRRGGBB");
@@ -831,7 +834,7 @@ static int sj201_ring_start(struct device *dev, struct sj201_ring *ring)
 
 	if (boot_animation) {
 		scoped_guard(mutex, &ring->lock) {
-			ring->pattern = PAT_PULSE;
+			ring->pattern = PAT_BREATHE;
 			ring->pattern_start = ktime_get();
 			sj201_apply(ring);
 		}
@@ -921,10 +924,15 @@ static struct platform_driver sj201_driver = {
  * LED: command = LED index, data = R, G, B. Writes sleep, so push runs in
  * process context under ring->lock.
  */
+#define FAN_CMD		101
+/* Fan PWM per cooling state; the fan starts at about 30. */
+static const u8 fan_levels[] = { 0, 80, 130, 190, 255 };
+
 struct sj201_rev6 {
 	struct sj201_ring ring;
 	struct i2c_client *client;
 	u32 sent[NUM_LEDS];	/* 0xRRGGBB last written, ~0 when unknown */
+	unsigned long fan_state;
 };
 
 static int sj201_push_i2c(struct sj201_ring *ring)
@@ -951,6 +959,65 @@ static int sj201_push_i2c(struct sj201_ring *ring)
 	return ret;
 }
 
+static int sj201_fan_get_max_state(struct thermal_cooling_device *cdev, unsigned long *state)
+{
+	*state = ARRAY_SIZE(fan_levels) - 1;
+	return 0;
+}
+
+static int sj201_fan_get_cur_state(struct thermal_cooling_device *cdev, unsigned long *state)
+{
+	struct sj201_rev6 *rev6 = cdev->devdata;
+
+	guard(mutex)(&rev6->ring.lock);
+	*state = rev6->fan_state;
+	return 0;
+}
+
+static int sj201_fan_set_cur_state(struct thermal_cooling_device *cdev, unsigned long state)
+{
+	struct sj201_rev6 *rev6 = cdev->devdata;
+	u8 level;
+	int ret;
+
+	if (state >= ARRAY_SIZE(fan_levels))
+		return -EINVAL;
+	level = fan_levels[state];
+	guard(mutex)(&rev6->ring.lock);
+	ret = i2c_smbus_write_i2c_block_data(rev6->client, FAN_CMD, 1, &level);
+	if (ret)
+		return ret;
+	rev6->fan_state = state;
+	/* Do not trust that the controller kept the LEDs: send the whole frame again. */
+	memset(rev6->sent, 0xff, sizeof(rev6->sent));
+	return rev6->ring.push(&rev6->ring);
+}
+
+static const struct thermal_cooling_device_ops sj201_fan_ops = {
+	.get_max_state = sj201_fan_get_max_state,
+	.get_cur_state = sj201_fan_get_cur_state,
+	.set_cur_state = sj201_fan_set_cur_state,
+};
+
+/*
+ * A reset of the XVF3510 can reset the LED controller too, so the ring
+ * starts only after the XVF3510 driver booted the chip.
+ */
+static int sj201_wait_xvf(struct device *dev)
+{
+	struct device_node *np = of_parse_phandle(dev->of_node, "tigregotico,xvf", 0);
+	struct device *xvf;
+	bool ready;
+
+	if (!np)
+		return 0;
+	xvf = bus_find_device_by_of_node(&spi_bus_type, np);
+	of_node_put(np);
+	ready = xvf && device_is_bound(xvf);
+	put_device(xvf);
+	return ready ? 0 : dev_err_probe(dev, -EPROBE_DEFER, "waiting for the XVF3510\n");
+}
+
 static void sj201_rev6_shutdown(struct i2c_client *client)
 {
 	sj201_blank(i2c_get_clientdata(client));
@@ -960,7 +1027,12 @@ static int sj201_rev6_probe(struct i2c_client *client)
 {
 	struct device *dev = &client->dev;
 	struct sj201_rev6 *rev6;
+	struct thermal_cooling_device *fan;
 	int ret;
+
+	ret = sj201_wait_xvf(dev);
+	if (ret)
+		return ret;
 
 	rev6 = devm_kzalloc(dev, sizeof(*rev6), GFP_KERNEL);
 	if (!rev6)
@@ -978,6 +1050,13 @@ static int sj201_rev6_probe(struct i2c_client *client)
 	ret = sj201_ring_start(dev, &rev6->ring);
 	if (ret)
 		return ret;
+
+	if (of_property_present(dev->of_node, "#cooling-cells")) {
+		fan = devm_thermal_of_cooling_device_register(dev, dev->of_node, "sj201-fan",
+							      rev6, &sj201_fan_ops);
+		if (IS_ERR(fan))
+			return dev_err_probe(dev, PTR_ERR(fan), "fan cooling device\n");
+	}
 	dev_info(dev, "%d LEDs ready on I2C address 0x%02x\n", NUM_LEDS, client->addr);
 	return 0;
 }
@@ -1020,4 +1099,4 @@ static void __exit sj201_exit(void)
 module_exit(sj201_exit);
 
 MODULE_DESCRIPTION("Mycroft Mark II SJ201 LED ring: rev 10 WS2812 on BCM2711 PWM0, rev 6 over I2C");
-MODULE_LICENSE("GPL");
+MODULE_LICENSE("Dual MIT/GPL");
