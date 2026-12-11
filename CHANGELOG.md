@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1a1](https://github.com/OpenVoiceOS/leds-sj201-dkms/tree/0.1.1a1) (2026-12-11)
+
+[Full Changelog](https://github.com/OpenVoiceOS/leds-sj201-dkms/compare/0.1.0a2...0.1.1a1)
+
+**Merged pull requests:**
+
+- fix: clear the ring at reboot and power-off [\#4](https://github.com/OpenVoiceOS/leds-sj201-dkms/pull/4) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.1.0a2](https://github.com/OpenVoiceOS/leds-sj201-dkms/tree/0.1.0a2) (2026-12-11)
 
 [Full Changelog](https://github.com/OpenVoiceOS/leds-sj201-dkms/compare/0.1.0a1...0.1.0a2)
