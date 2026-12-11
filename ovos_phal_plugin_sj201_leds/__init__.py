@@ -14,6 +14,7 @@ READY_WIPE_MS = 1500
 # the ring brightness at volume 0, so the ring stays visible
 MIN_BRIGHTNESS = 32
 DRIVER_GLOB = "/sys/bus/platform/drivers/leds-sj201/*/pattern"
+REV6_DRIVER_GLOB = "/sys/bus/i2c/drivers/leds-sj201-rev6/*/pattern"
 
 # state: (pattern, color RRGGBB, period ms)
 DEFAULT_STATES = {
@@ -47,7 +48,7 @@ VOLUME_REQUESTS = ("mycroft.volume.set", "mycroft.volume.increase", "mycroft.vol
 
 
 def find_device_dir():
-    found = glob.glob(DRIVER_GLOB)
+    found = glob.glob(DRIVER_GLOB) or glob.glob(REV6_DRIVER_GLOB)
     return os.path.dirname(found[0]) if found else None
 
 

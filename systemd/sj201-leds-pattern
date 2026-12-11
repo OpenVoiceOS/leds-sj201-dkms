@@ -21,7 +21,7 @@ period=${3:-}
 value=${4:-}
 color2=${5:-}
 for _ in $(seq 100); do
-	for d in /sys/bus/platform/drivers/leds-sj201/*/; do
+	for d in /sys/bus/platform/drivers/leds-sj201/*/ /sys/bus/i2c/drivers/leds-sj201-rev6/*/; do
 		[ -w "${d}pattern" ] && dir=$d && break 2
 	done
 	sleep 0.1

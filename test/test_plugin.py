@@ -62,6 +62,15 @@ def test_no_driver_means_no_writes(tmp_path, monkeypatch):
     assert gui.device_dir is None
 
 
+def test_rev6_driver_dir_is_used(tmp_path, monkeypatch):
+    dev = tmp_path / "1-0004"
+    dev.mkdir()
+    (dev / "pattern").write_text("")
+    monkeypatch.setattr(plugin, "DRIVER_GLOB", str(tmp_path / "missing" / "pattern"))
+    monkeypatch.setattr(plugin, "REV6_DRIVER_GLOB", str(dev / "pattern"))
+    assert plugin.find_device_dir() == str(dev)
+
+
 class FakeTimer:
     def __init__(self, interval, fn):
         self.interval, self.fn, self.cancelled = interval, fn, False

@@ -47,6 +47,20 @@ leds-sj201 fe20c000.sj201-leds: 12 LEDs ready, PWM clock 2400000 Hz
 6. Reboot.
 7. Install the PHAL plugin in the venv of OVOS or of the HiveMind voice satellite ([PHAL plugin](plugin.md)).
 
+## SJ201 rev 6 (Mark II devkit)
+
+This section is untested on hardware.
+
+The default install is for SJ201 rev 10. The Mark II devkit has SJ201 rev 6. On rev 6, a controller on I2C bus 1 at address `0x04` drives the 12 LEDs, so the board needs the I2C overlay and not the PWM overlay. Run the install with the argument `rev6`:
+
+```bash
+cd driver && make
+sudo ./install.sh rev6
+sudo reboot
+```
+
+The script installs `sj201-rev6-leds.dtbo`, adds `dtoverlay=sj201-rev6-leds` and `dtparam=i2c_arm=on` to `/boot/firmware/config.txt`, and does not install `sj201-leds.dtbo`. It does not change `dtparam=audio`. After the reboot, the pattern files are in `/sys/bus/i2c/drivers/leds-sj201-rev6/1-0004/`. The helper `sj201-leds-pattern` and the PHAL plugin find them there.
+
 ## After a kernel upgrade
 
 A module works only with the kernel that it was built for. DKMS builds the module again for each kernel that `apt` installs, so the ring works after a kernel upgrade with no manual step. To check:
