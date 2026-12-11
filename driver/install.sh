@@ -1,13 +1,18 @@
 #!/bin/sh
-# Run as root from the repository's driver/ directory after `make`.
+# Run as root from the repository's driver/ directory after `make sj201-leds.dtbo`.
+# Needs the packages dkms, device-tree-compiler and the headers of the running kernel.
 set -eu
 [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
 cd "$(dirname "$0")"
 SYSTEMD=../systemd
 [ -d "$SYSTEMD" ] || SYSTEMD=systemd
-KVER=$(uname -r)
-install -D -m 644 leds-sj201.ko "/lib/modules/$KVER/extra/leds-sj201.ko"
-depmod "$KVER"
+# DKMS rebuilds the module for each kernel that apt installs.
+VER=$(sed -n 's/^PACKAGE_VERSION="\(.*\)"$/\1/p' dkms.conf)
+dkms status leds-sj201/"$VER" | grep -q . && dkms remove leds-sj201/"$VER" --all
+install -d "/usr/src/leds-sj201-$VER"
+install -m 644 leds-sj201.c Kbuild dkms.conf "/usr/src/leds-sj201-$VER/"
+rm -f "/lib/modules/$(uname -r)/extra/leds-sj201.ko"
+dkms install leds-sj201/"$VER"
 install -m 644 sj201-leds.dtbo /boot/firmware/overlays/sj201-leds.dtbo
 grep -qx 'dtoverlay=sj201-leds' /boot/firmware/config.txt ||
 	echo 'dtoverlay=sj201-leds' >> /boot/firmware/config.txt
