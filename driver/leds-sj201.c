@@ -754,7 +754,55 @@ static ssize_t pattern_period_ms_store(struct device *dev, struct device_attribu
 	return count;
 }
 
+/*
+ * Boot and shutdown stages, written by the units sj201-stage@.service. A boot
+ * stage changes the ring only while it still shows the boot pattern or an
+ * earlier stage, so a late stage does not hide a state that userspace set.
+ */
+static const struct {
+	const char *name;
+	enum sj201_pattern pattern;
+	u32 color, color2, value, period_ms;
+	bool always;
+} stages[] = {
+	{ "local-fs", PAT_PROGRESS, 0x0040ff, 0x000010, 20, 1500 },
+	{ "sysinit", PAT_PROGRESS, 0x0040ff, 0x000010, 40, 1500 },
+	{ "basic", PAT_PROGRESS, 0x0040ff, 0x000010, 55, 1500 },
+	{ "network-online", PAT_PROGRESS, 0x00c0c0, 0x000010, 75, 1500 },
+	{ "multi-user", PAT_PROGRESS, 0x00c0c0, 0x000010, 90, 1500 },
+	{ "ready", PAT_PROGRESS, 0x00c000, 0x000010, 100, 1500 },
+	{ "shutdown", PAT_WIPE, 0xffa000, 0x000000, 0, 2000, true },
+};
+
+static ssize_t stage_store(struct device *dev, struct device_attribute *attr,
+			   const char *buf, size_t count)
+{
+	struct sj201_ring *ring = dev_get_drvdata(dev);
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(stages); i++)
+		if (sysfs_streq(buf, stages[i].name))
+			break;
+	if (i == ARRAY_SIZE(stages))
+		return -EINVAL;
+
+	guard(mutex)(&ring->lock);
+	if (!stages[i].always && ring->pattern != PAT_PULSE &&
+	    ring->pattern != PAT_BREATHE && ring->pattern != PAT_PROGRESS)
+		return count;
+	if (ring->pattern != stages[i].pattern) {
+		ring->pattern = stages[i].pattern;
+		ring->pattern_start = ktime_get();
+	}
+	ring->color = stages[i].color;
+	ring->color2 = stages[i].color2;
+	ring->value = stages[i].value;
+	ring->period_ms = stages[i].period_ms;
+	return sj201_apply(ring) ?: count;
+}
+
 static DEVICE_ATTR_RW(pattern);
+static DEVICE_ATTR_WO(stage);
 static DEVICE_ATTR_RO(patterns);
 static DEVICE_ATTR_RW(pattern_color);
 static DEVICE_ATTR_RW(pattern_color2);
@@ -770,6 +818,7 @@ static struct attribute *sj201_attrs[] = {
 	&dev_attr_pattern_brightness.attr,
 	&dev_attr_pattern_value.attr,
 	&dev_attr_pattern_period_ms.attr,
+	&dev_attr_stage.attr,
 	NULL
 };
 ATTRIBUTE_GROUPS(sj201);

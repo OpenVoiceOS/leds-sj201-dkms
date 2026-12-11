@@ -39,11 +39,18 @@ if [ "$OVERLAY" = sj201-rev6 ]; then
 fi
 install -m 644 99-sj201-leds.rules /etc/udev/rules.d/99-sj201-leds.rules
 udevadm control --reload
-install -m 755 "$SYSTEMD/sj201-leds-pattern" /usr/local/sbin/sj201-leds-pattern
-install -m 644 "$SYSTEMD/sj201-leds-shutdown.service" "$SYSTEMD/sj201-leds-stage@.service" /etc/systemd/system/
-systemctl daemon-reload
-systemctl enable sj201-leds-shutdown.service
+# Units of older versions of this package.
+for u in sj201-leds-boot.service sj201-leds-shutdown.service; do
+	systemctl disable "$u" 2>/dev/null || true
+	rm -f "/etc/systemd/system/$u"
+done
 for target in local-fs sysinit basic network-online multi-user; do
-	systemctl add-wants "$target.target" "sj201-leds-stage@$target.service"
+	rm -f "/etc/systemd/system/$target.target.wants/sj201-leds-stage@$target.service"
+done
+rm -f /etc/systemd/system/sj201-leds-stage@.service /usr/local/sbin/sj201-leds-pattern /etc/modprobe.d/sj201-leds.conf
+install -m 644 "$SYSTEMD/sj201-stage@.service" /etc/systemd/system/
+systemctl daemon-reload
+for target in local-fs sysinit basic network-online multi-user; do
+	systemctl add-wants "$target.target" "sj201-stage@$target.service"
 done
 echo "installed; reboot to apply the overlay"

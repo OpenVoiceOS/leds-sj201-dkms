@@ -41,7 +41,7 @@ leds-sj201 fe20c000.sj201-leds: 12 LEDs ready, PWM clock 2400000 Hz
    - It copies the module source to `/usr/src/leds-sj201-1.0/` and runs `dkms install leds-sj201/1.0`. DKMS builds the module and installs it to `/lib/modules/$(uname -r)/updates/dkms/`. When the script runs again, it removes the registered version first.
    - It copies the overlay to `/boot/firmware/overlays/` and adds `dtoverlay=sj201-leds` to `/boot/firmware/config.txt`.
    - It installs the udev rule `99-sj201-leds.rules`, which gives the group `gpio` write access to the LED files and the pattern files.
-   - It installs the helper `/usr/local/sbin/sj201-leds-pattern`, and the systemd units, and enables them ([Boot and shutdown](boot.md)).
+   - It installs the unit template `sj201-stage@.service` and adds one instance to each boot target ([Boot and shutdown](boot.md)). It removes the units and the helper of older versions of the package.
 4. Make sure that `/boot/firmware/config.txt` has `dtparam=audio=off`. The analog audio of the Raspberry Pi drives the PWM hardware. The Mark II plays audio through the SJ201, so it does not need the analog audio.
 5. Add the user that runs OVOS to the group `gpio`: `sudo usermod -aG gpio $USER`.
 6. Reboot.
@@ -86,8 +86,7 @@ leds-sj201/1.0, 6.18.65+rpt-rpi-v8, aarch64: installed
 | `driver/sj201-leds.dtbo` | `/boot/firmware/overlays/sj201-leds.dtbo` |
 | `driver/sj201-rev6.dtbo` | `/boot/firmware/overlays/sj201-rev6.dtbo` |
 | `driver/99-sj201-leds.rules` | `/etc/udev/rules.d/99-sj201-leds.rules` |
-| `systemd/sj201-leds-pattern` | `/usr/local/sbin/sj201-leds-pattern` |
-| `systemd/*.service` | `/etc/systemd/system/` |
+| `systemd/sj201-stage@.service` | `/etc/systemd/system/` |
 
 ---
 [Home](index.md) · [Patterns →](patterns.md)

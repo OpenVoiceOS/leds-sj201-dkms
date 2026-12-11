@@ -15,7 +15,7 @@ This page explains how the driver sends data to the ring, and why it is a kernel
 flowchart TB
     subgraph user["User space, group gpio"]
         P["PHAL plugin"]
-        S["systemd units and sj201-leds-pattern"]
+        S["systemd units sj201-stage@"]
         C["shell: echo comet > pattern"]
     end
     subgraph kernel["Kernel: leds-sj201"]

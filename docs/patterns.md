@@ -29,7 +29,7 @@ echo 40 > $D/pattern_value
 echo level > $D/pattern
 ```
 
-The systemd helper does the same in one command: `sj201-leds-pattern PATTERN [RRGGBB [PERIOD_MS [VALUE [RRGGBB2]]]]`.
+The file `stage` takes the name of a boot stage and shows that stage ([Boot and shutdown](boot.md)).
 
 ## Steps
 
