@@ -6,7 +6,7 @@ import ovos_phal_plugin_sj201_leds as plugin
 
 def make(tmp_path, monkeypatch, config=None):
     dev = tmp_path / "fe20c000.sj201-leds"
-    dev.mkdir()
+    dev.mkdir(exist_ok=True)
     for attr in ("pattern", "pattern_color", "pattern_color2", "pattern_value", "pattern_period_ms",
                  "pattern_brightness"):
         (dev / attr).write_text("")
@@ -19,12 +19,24 @@ def ring(dev):
     return tuple((dev / a).read_text() for a in ("pattern", "pattern_color", "pattern_period_ms"))
 
 
-def test_start_plays_one_green_wipe_then_shows_idle(tmp_path, monkeypatch):
+def test_start_writes_ready_then_shows_idle(tmp_path, monkeypatch):
+    timers = []
+    monkeypatch.setattr(plugin.threading, "Timer", lambda i, fn: timers.append(FakeTimer(i, fn)) or timers[-1])
+    dev = tmp_path / "fe20c000.sj201-leds"
+    dev.mkdir()
+    (dev / "stage").write_text("")
+    _, dev, _ = make(tmp_path, monkeypatch)
+    assert (dev / "stage").read_text() == "ready"
+    assert ring(dev) == ("", "", "")
+    assert timers[0].interval == 1.5
+    timers[0].fn()
+    assert ring(dev) == ("off", "000000", "3000")
+
+
+def test_start_without_stage_file_shows_idle(tmp_path, monkeypatch):
     timers = []
     monkeypatch.setattr(plugin.threading, "Timer", lambda i, fn: timers.append(FakeTimer(i, fn)) or timers[-1])
     _, dev, _ = make(tmp_path, monkeypatch)
-    assert ring(dev) == ("wipe", "00ff40", "1500")
-    assert timers[0].interval == 1.5
     timers[0].fn()
     assert ring(dev) == ("off", "000000", "3000")
 
