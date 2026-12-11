@@ -31,13 +31,15 @@ The boot runs these steps:
 1. The firmware and the first seconds of the kernel. The ring is dark.
 2. The driver loads and starts a blue `breathe` with a period of 3 s. The module option `boot_animation=0` turns this off.
 3. After each boot target, the unit `sj201-stage@<target>.service` writes the name of the target to `stage`.
-4. The PHAL plugin starts with OVOS or with the HiveMind voice satellite and shows its states ([PHAL plugin](plugin.md)). A program can write `ready` to show that the device is ready.
+4. The PHAL plugin starts with OVOS or with the HiveMind voice satellite. It writes `ready` to `stage`, and 1.5 s later it shows its idle state ([PHAL plugin](plugin.md)). When no program writes `ready`, the driver shows it 60 s after `multi-user`. No unit writes `ready`.
+
+The driver keeps each stage on the ring for 1.5 s or more, and shows the stages that arrive in that time one after the other. The ring only moves forward: a stage that is before the stage on the ring has no effect.
 
 A boot stage changes the ring only while the ring shows `pulse`, `breathe` or `progress`. Thus a stage that finishes late, for example `network-online` on a slow network, does not hide a state that a program set.
 
 At shutdown, systemd stops the stage units. Each unit writes `shutdown` when it stops, and the ring shows an amber `wipe`. The stage `shutdown` always changes the ring. At the last step of the shutdown, the driver turns all LEDs off.
 
-The file `/sys/class/leds/sj201:rgb:0/device/stage` has the same path on SJ201 rev 6 and rev 10. It accepts only writes. A name that is not in the table below gives the error `EINVAL`.
+The file `/sys/class/leds/sj201:rgb:0/device/stage` has the same path on SJ201 rev 6 and rev 10. It accepts only writes, from root and from the group `gpio`. A name that is not in the table below gives the error `EINVAL`.
 
 ## Reference
 
