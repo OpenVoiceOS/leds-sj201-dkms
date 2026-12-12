@@ -22,7 +22,7 @@ Say the wake word. The ring shows a blue `spin` while you speak, a purple `pulse
 ## Steps
 
 1. The plugin finds the driver at `/sys/bus/platform/drivers/leds-sj201/*/`. When the driver is not loaded, it logs a warning and does nothing.
-2. At start, it shows one green `wipe` of 1.5 s, then the idle state. This ends the boot progress bar ([Boot and shutdown](boot.md)).
+2. It leaves the boot stages to the systemd units. The ring shows `ready` without the plugin ([Boot and shutdown](boot.md)).
 3. For each bus message in the state table, it writes the pattern of that state.
 
 The plugin runs in `ovos-PHAL` on a full OVOS install, or inside the HiveMind voice satellite.

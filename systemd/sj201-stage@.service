@@ -1,0 +1,15 @@
+# Boot progress on the SJ201 ring: the driver renders each stage itself.
+# Stopping the units at shutdown shows the shutdown stage.
+[Unit]
+Description=SJ201 ring stage %i
+DefaultDependencies=no
+After=%i.target
+Conflicts=shutdown.target
+Before=shutdown.target
+ConditionPathExists=/sys/class/leds/sj201:rgb:0/device/stage
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'echo %i > /sys/class/leds/sj201:rgb:0/device/stage'
+ExecStop=-/bin/sh -c 'echo shutdown > /sys/class/leds/sj201:rgb:0/device/stage'

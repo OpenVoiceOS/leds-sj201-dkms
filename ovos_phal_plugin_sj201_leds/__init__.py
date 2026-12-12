@@ -10,10 +10,10 @@ import threading
 from ovos_plugin_manager.templates.phal import PHALPlugin
 from ovos_utils.log import LOG
 
-READY_WIPE_MS = 1500
 # the ring brightness at volume 0, so the ring stays visible
 MIN_BRIGHTNESS = 32
 DRIVER_GLOB = "/sys/bus/platform/drivers/leds-sj201/*/pattern"
+REV6_DRIVER_GLOB = "/sys/bus/i2c/drivers/leds-sj201-rev6/*/pattern"
 
 # state: (pattern, color RRGGBB, period ms)
 DEFAULT_STATES = {
@@ -47,7 +47,7 @@ VOLUME_REQUESTS = ("mycroft.volume.set", "mycroft.volume.increase", "mycroft.vol
 
 
 def find_device_dir():
-    found = glob.glob(DRIVER_GLOB)
+    found = glob.glob(DRIVER_GLOB) or glob.glob(REV6_DRIVER_GLOB)
     return os.path.dirname(found[0]) if found else None
 
 
@@ -71,10 +71,6 @@ class SJ201LedsPlugin(PHALPlugin):
         for msg_type in VOLUME_REQUESTS:
             self.bus.on(msg_type, self.handle_volume_request)
         self.bus.on("mycroft.volume.get.response", self.handle_volume_report)
-        # takes the ring over from the boot progress of systemd: one green wipe
-        # fills and clears the ring, then the idle state shows
-        self.state = "idle"
-        self.overlay("wipe", "00ff40", READY_WIPE_MS)
 
     def handle_mute(self, _):
         self.muted = True

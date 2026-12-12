@@ -29,7 +29,7 @@ echo 40 > $D/pattern_value
 echo level > $D/pattern
 ```
 
-The systemd helper does the same in one command: `sj201-leds-pattern PATTERN [RRGGBB [PERIOD_MS [VALUE [RRGGBB2]]]]`.
+The file `stage` takes the name of a boot stage and shows that stage ([Boot and shutdown](boot.md)).
 
 ## Steps
 
@@ -93,10 +93,8 @@ LED 0 is the first LED of the ring. "Period" is `pattern_period_ms`. Animated pa
 
 | Option | Default | Effect |
 | :--- | :--- | :--- |
-| `boot_animation` | `0` | `1` starts `pulse` when the driver loads, before the first systemd unit of this package runs |
+| `boot_animation` | `1` | Starts `breathe` when the driver loads, before the first systemd unit of this package runs. `0` keeps the ring dark |
 | `boot_color` | `0x0040ff` | The colour of `pattern_color` when the driver loads |
-
-`systemd/sj201-leds.conf` sets `boot_animation=1 boot_color=0x001040`, a dim blue.
 
 ---
 [← Install](install.md) · [Home](index.md) · [Boot and shutdown →](boot.md)

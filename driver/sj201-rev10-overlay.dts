@@ -1,0 +1,144 @@
+/*
+ * SJ201 rev 10 (retail Mark II) on a Raspberry Pi 4: audio and buttons.
+ *
+ * XVF3510 on SPI0 CE0, booted by the driver sj201-xvf3510; I2S card "sj201"
+ * with the XVF3510 as codec and the TAS5806 amplifier (I2C 0x2f) as an
+ * auxiliary device; buttons as gpio-keys. The LED ring is the overlay
+ * sj201-leds, and the fan is pwm-fan on GPIO13.
+ */
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "brcm,bcm2711";
+
+	fragment@0 {
+		target = <&spidev0>;
+		__overlay__ {
+			status = "disabled";
+		};
+	};
+
+	fragment@1 {
+		target = <&spi0>;
+		__overlay__ {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "okay";
+
+			xvf: xvf3510@0 {
+				compatible = "mycroft,sj201-xvf3510";
+				reg = <0>;
+				spi-max-frequency = <5000000>;
+				#sound-dai-cells = <0>;
+				firmware-name = "sj201/app_xvf3510_int_spi_boot_v4_2_0.bin";
+				clocks = <&clocks 38>;	/* GPCLK0 */
+				clock-names = "mclk";
+				pinctrl-names = "default";
+				pinctrl-0 = <&sj201_xvf_pins>;
+				power-gpios = <&gpio 16 0>;
+				reset-gpios = <&gpio 27 1>;	/* active low */
+				boot-sel-gpios = <&gpio 26 0>;
+			};
+		};
+	};
+
+	fragment@2 {
+		target = <&i2c1>;
+		__overlay__ {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "okay";
+
+			amp: amplifier@2f {
+				compatible = "mycroft,sj201-tas5806";
+				reg = <0x2f>;
+				mycroft,xvf = <&xvf>;
+			};
+		};
+	};
+
+	fragment@3 {
+		target = <&i2s_clk_producer>;
+		__overlay__ {
+			status = "okay";
+		};
+	};
+
+	fragment@4 {
+		target = <&sound>;
+		__overlay__ {
+			compatible = "simple-audio-card";
+			simple-audio-card,name = "sj201";
+			simple-audio-card,aux-devs = <&amp>;
+			status = "okay";
+
+			simple-audio-card,dai-link@0 {
+				format = "i2s";
+
+				cpu {
+					sound-dai = <&i2s_clk_producer>;
+					dai-tdm-slot-num = <2>;
+					dai-tdm-slot-width = <32>;
+				};
+
+				codec {
+					sound-dai = <&xvf>;
+				};
+			};
+		};
+	};
+
+	fragment@5 {
+		target = <&gpio>;
+		__overlay__ {
+			sj201_xvf_pins: sj201_xvf_pins {
+				brcm,pins = <4>;
+				brcm,function = <4>;	/* ALT0: GPCLK0 */
+			};
+
+			sj201_key_pins: sj201_key_pins {
+				brcm,pins = <22 23 24 25>;
+				brcm,function = <0>;
+				brcm,pull = <0>;
+			};
+		};
+	};
+
+	fragment@6 {
+		target-path = "/soc";
+		__overlay__ {
+			sj201_buttons {
+				compatible = "gpio-keys";
+				pinctrl-names = "default";
+				pinctrl-0 = <&sj201_key_pins>;
+				debounce-interval = <50>;
+
+				volume-up {
+					gpios = <&gpio 22 1>;
+					linux,code = <115>;	/* KEY_VOLUMEUP */
+					label = "Volume Up";
+				};
+
+				volume-down {
+					gpios = <&gpio 23 1>;
+					linux,code = <114>;	/* KEY_VOLUMEDOWN */
+					label = "Volume Down";
+				};
+
+				action {
+					gpios = <&gpio 24 1>;
+					linux,code = <582>;	/* KEY_VOICECOMMAND */
+					label = "Wake Up";
+					wakeup-source;
+				};
+
+				mic-mute {
+					gpios = <&gpio 25 0>;
+					linux,code = <248>;	/* KEY_MICMUTE */
+					label = "Microphone Mute";
+				};
+			};
+		};
+	};
+};

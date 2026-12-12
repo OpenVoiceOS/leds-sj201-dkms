@@ -1,7 +1,17 @@
-// SPDX-License-Identifier: GPL-2.0
+// SPDX-License-Identifier: GPL-2.0 OR MIT
 /*
- * Mycroft Mark II (SJ201 rev 10) 12-LED WS2812 ring on BCM2711 PWM0 channel 1
- * (GPIO12, ALT0), driven through the PWM serializer and FIFO.
+ * Mycroft Mark II 12-LED ring.
+ *
+ * SJ201 rev 10: WS2812 LEDs on BCM2711 PWM0 channel 1 (GPIO12, ALT0), driven
+ * through the PWM serializer and FIFO (platform driver "leds-sj201").
+ *
+ * SJ201 rev 6 (Mark II devkit): a controller on I2C bus 1, address 0x04,
+ * takes the LEDs over. One SMBus block write sets one LED (i2c driver
+ * "leds-sj201-rev6"). The same controller drives the case fan, which the
+ * driver registers as a thermal cooling device.
+ *
+ * Both backends share the pattern engine, the LED class devices and the
+ * sysfs files; they differ only in the ring->push function.
  *
  * Timing: one WS2812 bit lasts 1.25 us (800 kHz). It is sent as 3 serializer
  * bits of 1/2.4 MHz = 416.7 ns each: a 1 is 110 (833 ns high), a 0 is 100
@@ -20,6 +30,7 @@
 #include <linux/math64.h>
 #include <linux/string.h>
 #include <linux/clk.h>
+#include <linux/i2c.h>
 #include <linux/io.h>
 #include <linux/iopoll.h>
 #include <linux/ktime.h>
@@ -33,6 +44,8 @@
 #include <linux/platform_device.h>
 #include <linux/random.h>
 #include <linux/spinlock.h>
+#include <linux/spi/spi.h>
+#include <linux/thermal.h>
 
 #define PWM_CTL		0x00
 #define PWM_STA		0x04
@@ -71,9 +84,9 @@
 #define TWINKLE_FALL		24
 #define TWINKLE_ODDS		40	/* an idle LED starts a twinkle with chance 1/40 per frame */
 
-static bool boot_animation;
+static bool boot_animation = true;
 module_param(boot_animation, bool, 0444);
-MODULE_PARM_DESC(boot_animation, "Pulse the ring from probe until userspace sets an LED");
+MODULE_PARM_DESC(boot_animation, "Breathe the ring from probe until userspace sets a pattern or an LED");
 static uint boot_color = 0x0040ff;
 module_param(boot_color, uint, 0444);
 MODULE_PARM_DESC(boot_color, "Default pattern colour, 0xRRGGBB");
@@ -123,10 +136,16 @@ struct sj201_led {
 };
 
 struct sj201_ring {
-	void __iomem *base;
+	/* Sends the LED colours to the hardware. Called with lock held. */
+	int (*push)(struct sj201_ring *ring);
+	void __iomem *base;	/* rev 10 only */
 	struct mutex lock;
-	ktime_t latch_end;
+	ktime_t latch_end;	/* rev 10 only */
 	struct delayed_work pattern_work;
+	struct delayed_work stage_work;
+	unsigned long stage_req;	/* bit i: stage i was written and not shown yet */
+	int stage_shown;	/* index in stages[], -1 before the first */
+	ktime_t stage_hold_end;
 	enum sj201_pattern pattern;
 	u32 color;		/* 0xRRGGBB */
 	u32 color2;		/* 0xRRGGBB */
@@ -167,8 +186,7 @@ static void sj201_reset_fifo(struct sj201_ring *ring)
 	writel(ctl | CTL_CLRF1, ring->base + PWM_CTL);
 }
 
-/* Called with ring->lock held. */
-static int sj201_push(struct sj201_ring *ring)
+static int sj201_push_pwm(struct sj201_ring *ring)
 {
 	u32 words[FRAME_WORDS];
 	unsigned long flags;
@@ -503,7 +521,7 @@ static int sj201_render(struct sj201_ring *ring)
 
 	sj201_clear(ring);
 	patterns[ring->pattern].render(ring, t, period);
-	return sj201_push(ring);
+	return ring->push(ring);
 }
 
 /* Called with ring->lock held. A running work instance rechecks the pattern under the lock. */
@@ -537,7 +555,7 @@ static int sj201_brightness_set(struct led_classdev *cdev, enum led_brightness b
 		sj201_clear(ring);
 	}
 	led_mc_calc_color_components(mc, brightness);
-	return sj201_push(ring);
+	return ring->push(ring);
 }
 
 static void sj201_pattern_frame(struct work_struct *work)
@@ -740,7 +758,97 @@ static ssize_t pattern_period_ms_store(struct device *dev, struct device_attribu
 	return count;
 }
 
+/*
+ * Boot and shutdown stages. The units sj201-stage@.service write every stage,
+ * ready included. The ring shows each stage for at least STAGE_HOLD_MS and
+ * only moves forward. A boot stage changes the ring only while it still shows
+ * the boot pattern or a stage, so a late stage does not hide a state that
+ * userspace set.
+ */
+#define STAGE_HOLD_MS	1500
+
+enum { STAGE_READY = 5, STAGE_SHUTDOWN };
+
+static const struct {
+	const char *name;
+	enum sj201_pattern pattern;
+	u32 color, color2, value, period_ms;
+} stages[] = {
+	{ "local-fs", PAT_PROGRESS, 0x0040ff, 0x000010, 20, 1500 },
+	{ "sysinit", PAT_PROGRESS, 0x0040ff, 0x000010, 40, 1500 },
+	{ "basic", PAT_PROGRESS, 0x0040ff, 0x000010, 55, 1500 },
+	{ "network-online", PAT_PROGRESS, 0x00c0c0, 0x000010, 75, 1500 },
+	{ "multi-user", PAT_PROGRESS, 0x00c0c0, 0x000010, 90, 1500 },
+	[STAGE_READY] = { "ready", PAT_PROGRESS, 0x00c000, 0x000010, 100, 1500 },
+	[STAGE_SHUTDOWN] = { "shutdown", PAT_WIPE, 0xffa000, 0x000000, 0, 2000 },
+};
+
+static bool sj201_shows_boot(const struct sj201_ring *ring)
+{
+	return ring->pattern == PAT_PULSE || ring->pattern == PAT_BREATHE ||
+	       ring->pattern == PAT_PROGRESS;
+}
+
+/* Called with ring->lock held. */
+static void sj201_stage_request(struct sj201_ring *ring, int i)
+{
+	s64 wait_ms;
+
+	if (i <= ring->stage_shown)
+		return;
+	ring->stage_req |= BIT(i);
+	wait_ms = i == STAGE_SHUTDOWN ? 0 : ktime_ms_delta(ring->stage_hold_end, ktime_get());
+	mod_delayed_work(system_wq, &ring->stage_work, msecs_to_jiffies(max_t(s64, wait_ms, 0)));
+}
+
+static void sj201_stage_frame(struct work_struct *work)
+{
+	struct sj201_ring *ring = container_of(to_delayed_work(work), struct sj201_ring, stage_work);
+	int i;
+
+	guard(mutex)(&ring->lock);
+	if (!ring->stage_req)
+		return;
+	/* shutdown skips the queue, the boot stages show in order */
+	i = ring->stage_req & BIT(STAGE_SHUTDOWN) ? STAGE_SHUTDOWN : __ffs(ring->stage_req);
+	ring->stage_req &= ~GENMASK(i, 0);
+	ring->stage_shown = i;
+	if (i != STAGE_SHUTDOWN && !sj201_shows_boot(ring)) {
+		/* userspace owns the ring: drop the boot stages */
+		ring->stage_req = 0;
+		return;
+	}
+	if (ring->pattern != stages[i].pattern) {
+		ring->pattern = stages[i].pattern;
+		ring->pattern_start = ktime_get();
+	}
+	ring->color = stages[i].color;
+	ring->color2 = stages[i].color2;
+	ring->value = stages[i].value;
+	ring->period_ms = stages[i].period_ms;
+	sj201_apply(ring);
+	ring->stage_hold_end = ktime_add_ms(ktime_get(), STAGE_HOLD_MS);
+	if (ring->stage_req)
+		schedule_delayed_work(&ring->stage_work, msecs_to_jiffies(STAGE_HOLD_MS));
+}
+
+static ssize_t stage_store(struct device *dev, struct device_attribute *attr,
+			   const char *buf, size_t count)
+{
+	struct sj201_ring *ring = dev_get_drvdata(dev);
+
+	for (int i = 0; i < ARRAY_SIZE(stages); i++) {
+		if (sysfs_streq(buf, stages[i].name)) {
+			guard(mutex)(&ring->lock);
+			sj201_stage_request(ring, i);
+			return count;
+		}
+	}
+	return -EINVAL;
+}
+
 static DEVICE_ATTR_RW(pattern);
+static DEVICE_ATTR_WO(stage);
 static DEVICE_ATTR_RO(patterns);
 static DEVICE_ATTR_RW(pattern_color);
 static DEVICE_ATTR_RW(pattern_color2);
@@ -756,23 +864,93 @@ static struct attribute *sj201_attrs[] = {
 	&dev_attr_pattern_brightness.attr,
 	&dev_attr_pattern_value.attr,
 	&dev_attr_pattern_period_ms.attr,
+	&dev_attr_stage.attr,
 	NULL
 };
 ATTRIBUTE_GROUPS(sj201);
 
-static void sj201_shutdown(void *data)
+/* Stop the pattern and turn all LEDs off. */
+static void sj201_blank(void *data)
 {
 	struct sj201_ring *ring = data;
 
-	scoped_guard(mutex, &ring->lock)
+	scoped_guard(mutex, &ring->lock) {
 		ring->pattern = PAT_OFF;
+		ring->stage_req = 0;
+		ring->stage_shown = ARRAY_SIZE(stages);	/* ignore later stages */
+	}
+	cancel_delayed_work_sync(&ring->stage_work);
 	cancel_delayed_work_sync(&ring->pattern_work);
-	mutex_lock(&ring->lock);
+	guard(mutex)(&ring->lock);
 	sj201_clear(ring);
-	sj201_push(ring);
+	ring->push(ring);
+}
+
+static void sj201_ring_init(struct sj201_ring *ring, int (*push)(struct sj201_ring *))
+{
+	ring->push = push;
+	mutex_init(&ring->lock);
+	INIT_DELAYED_WORK(&ring->pattern_work, sj201_pattern_frame);
+	INIT_DELAYED_WORK(&ring->stage_work, sj201_stage_frame);
+	ring->stage_shown = -1;
+	ring->color = boot_color & 0xffffff;
+	ring->brightness = 255;
+	ring->period_ms = PERIOD_DEFAULT_MS;
+}
+
+/* Register the LED class devices, blank the ring first, and start the boot animation. */
+static int sj201_ring_start(struct device *dev, struct sj201_ring *ring)
+{
+	int ret;
+
+	for (int i = 0; i < NUM_LEDS; i++) {
+		struct sj201_led *led = &ring->leds[i];
+		struct led_classdev *cdev = &led->mc.led_cdev;
+
+		led->ring = ring;
+		led->sub[0] = (struct mc_subled){ .color_index = LED_COLOR_ID_RED, .channel = 0, .intensity = 255 };
+		led->sub[1] = (struct mc_subled){ .color_index = LED_COLOR_ID_GREEN, .channel = 1, .intensity = 255 };
+		led->sub[2] = (struct mc_subled){ .color_index = LED_COLOR_ID_BLUE, .channel = 2, .intensity = 255 };
+		led->mc.subled_info = led->sub;
+		led->mc.num_colors = 3;
+		cdev->name = devm_kasprintf(dev, GFP_KERNEL, "sj201:rgb:%d", i);
+		if (!cdev->name)
+			return -ENOMEM;
+		cdev->max_brightness = 255;
+		cdev->brightness_set_blocking = sj201_brightness_set;
+	}
+
+	/* All LEDs off before userspace sees them. */
+	scoped_guard(mutex, &ring->lock) {
+		ret = ring->push(ring);
+	}
+	if (ret)
+		return dev_err_probe(dev, ret, "cannot send the first frame\n");
+
+	for (int i = 0; i < NUM_LEDS; i++) {
+		ret = devm_led_classdev_multicolor_register_ext(dev, &ring->leds[i].mc, NULL);
+		if (ret)
+			return ret;
+	}
+
+	if (boot_animation) {
+		scoped_guard(mutex, &ring->lock) {
+			ring->pattern = PAT_BREATHE;
+			ring->pattern_start = ktime_get();
+			sj201_apply(ring);
+		}
+	}
+	return 0;
+}
+
+static void sj201_pwm_shutdown(void *data)
+{
+	struct sj201_ring *ring = data;
+
+	sj201_blank(ring);
 	/* Idle low (SBIT1 = 0), serializer off; leave the fan's channel 2 bits alone. */
+	guard(mutex)(&ring->lock);
 	writel(readl(ring->base + PWM_CTL) & ~CTL_CH1_MASK, ring->base + PWM_CTL);
-	mutex_unlock(&ring->lock);
 }
 
 static int sj201_probe(struct platform_device *pdev)
@@ -787,11 +965,7 @@ static int sj201_probe(struct platform_device *pdev)
 	ring = devm_kzalloc(dev, sizeof(*ring), GFP_KERNEL);
 	if (!ring)
 		return -ENOMEM;
-	mutex_init(&ring->lock);
-	INIT_DELAYED_WORK(&ring->pattern_work, sj201_pattern_frame);
-	ring->color = boot_color & 0xffffff;
-	ring->brightness = 255;
-	ring->period_ms = PERIOD_DEFAULT_MS;
+	sj201_ring_init(ring, sj201_push_pwm);
 	platform_set_drvdata(pdev, ring);
 
 	/* No region request: pwm-bcm2835 may own the same block for the fan. */
@@ -820,53 +994,19 @@ static int sj201_probe(struct platform_device *pdev)
 	       CTL_USEF1 | CTL_MODE1 | CTL_CLRF1 | CTL_PWEN1, ring->base + PWM_CTL);
 
 	/* Runs after the LEDs are unregistered and before the clock is disabled. */
-	ret = devm_add_action_or_reset(dev, sj201_shutdown, ring);
+	ret = devm_add_action_or_reset(dev, sj201_pwm_shutdown, ring);
 	if (ret)
 		return ret;
 
-	for (int i = 0; i < NUM_LEDS; i++) {
-		struct sj201_led *led = &ring->leds[i];
-		struct led_classdev *cdev = &led->mc.led_cdev;
-
-		led->ring = ring;
-		led->sub[0] = (struct mc_subled){ .color_index = LED_COLOR_ID_RED, .channel = 0, .intensity = 255 };
-		led->sub[1] = (struct mc_subled){ .color_index = LED_COLOR_ID_GREEN, .channel = 1, .intensity = 255 };
-		led->sub[2] = (struct mc_subled){ .color_index = LED_COLOR_ID_BLUE, .channel = 2, .intensity = 255 };
-		led->mc.subled_info = led->sub;
-		led->mc.num_colors = 3;
-		cdev->name = devm_kasprintf(dev, GFP_KERNEL, "sj201:rgb:%d", i);
-		if (!cdev->name)
-			return -ENOMEM;
-		cdev->max_brightness = 255;
-		cdev->brightness_set_blocking = sj201_brightness_set;
-	}
-
-	/* All LEDs off before userspace sees them. */
-	scoped_guard(mutex, &ring->lock) {
-		ret = sj201_push(ring);
-	}
+	ret = sj201_ring_start(dev, ring);
 	if (ret)
-		return dev_err_probe(dev, ret, "cannot clock out the first frame\n");
-
-	for (int i = 0; i < NUM_LEDS; i++) {
-		ret = devm_led_classdev_multicolor_register_ext(dev, &ring->leds[i].mc, NULL);
-		if (ret)
-			return ret;
-	}
-
-	if (boot_animation) {
-		scoped_guard(mutex, &ring->lock) {
-			ring->pattern = PAT_PULSE;
-			ring->pattern_start = ktime_get();
-			sj201_apply(ring);
-		}
-	}
+		return ret;
 	dev_info(dev, "%d LEDs ready, PWM clock %lu Hz\n", NUM_LEDS, rate);
 	return 0;
 }
 
 static const struct of_device_id sj201_of_match[] = {
-	{ .compatible = "tigregotico,sj201-leds" },
+	{ .compatible = "mycroft,sj201-leds" },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, sj201_of_match);
@@ -886,7 +1026,185 @@ static struct platform_driver sj201_driver = {
 		.dev_groups = sj201_groups,
 	},
 };
-module_platform_driver(sj201_driver);
 
-MODULE_DESCRIPTION("Mycroft Mark II SJ201 WS2812 LED ring on BCM2711 PWM0");
-MODULE_LICENSE("GPL");
+/*
+ * Rev 6: the controller at I2C address 0x04 takes one SMBus block write per
+ * LED: command = LED index, data = R, G, B. Writes sleep, so push runs in
+ * process context under ring->lock.
+ */
+#define FAN_CMD		101
+/* Fan PWM per cooling state; the fan starts at about 30. */
+static const u8 fan_levels[] = { 0, 80, 130, 190, 255 };
+
+struct sj201_rev6 {
+	struct sj201_ring ring;
+	struct i2c_client *client;
+	u32 sent[NUM_LEDS];	/* 0xRRGGBB last written, ~0 when unknown */
+	unsigned long fan_state;
+};
+
+static int sj201_push_i2c(struct sj201_ring *ring)
+{
+	struct sj201_rev6 *rev6 = container_of(ring, struct sj201_rev6, ring);
+	int ret = 0;
+
+	for (int i = 0; i < NUM_LEDS; i++) {
+		const struct mc_subled *s = ring->leds[i].sub;
+		u8 rgb[3] = { s[0].brightness, s[1].brightness, s[2].brightness };
+		u32 packed = rgb[0] << 16 | rgb[1] << 8 | rgb[2];
+		int err;
+
+		if (packed == rev6->sent[i])
+			continue;
+		err = i2c_smbus_write_i2c_block_data(rev6->client, i, sizeof(rgb), rgb);
+		if (err) {
+			dev_err_ratelimited(&rev6->client->dev, "LED %d write failed: %d\n", i, err);
+			ret = ret ?: err;
+			continue;
+		}
+		rev6->sent[i] = packed;
+	}
+	return ret;
+}
+
+static int sj201_fan_get_max_state(struct thermal_cooling_device *cdev, unsigned long *state)
+{
+	*state = ARRAY_SIZE(fan_levels) - 1;
+	return 0;
+}
+
+static int sj201_fan_get_cur_state(struct thermal_cooling_device *cdev, unsigned long *state)
+{
+	struct sj201_rev6 *rev6 = cdev->devdata;
+
+	guard(mutex)(&rev6->ring.lock);
+	*state = rev6->fan_state;
+	return 0;
+}
+
+static int sj201_fan_set_cur_state(struct thermal_cooling_device *cdev, unsigned long state)
+{
+	struct sj201_rev6 *rev6 = cdev->devdata;
+	u8 level;
+	int ret;
+
+	if (state >= ARRAY_SIZE(fan_levels))
+		return -EINVAL;
+	level = fan_levels[state];
+	guard(mutex)(&rev6->ring.lock);
+	ret = i2c_smbus_write_i2c_block_data(rev6->client, FAN_CMD, 1, &level);
+	if (ret)
+		return ret;
+	rev6->fan_state = state;
+	/* Do not trust that the controller kept the LEDs: send the whole frame again. */
+	memset(rev6->sent, 0xff, sizeof(rev6->sent));
+	return rev6->ring.push(&rev6->ring);
+}
+
+static const struct thermal_cooling_device_ops sj201_fan_ops = {
+	.get_max_state = sj201_fan_get_max_state,
+	.get_cur_state = sj201_fan_get_cur_state,
+	.set_cur_state = sj201_fan_set_cur_state,
+};
+
+/*
+ * A reset of the XVF3510 can reset the LED controller too, so the ring
+ * starts only after the XVF3510 driver booted the chip.
+ */
+static int sj201_wait_xvf(struct device *dev)
+{
+	struct device_node *np = of_parse_phandle(dev->of_node, "mycroft,xvf", 0);
+	struct device *xvf;
+	bool ready;
+
+	if (!np)
+		return 0;
+	xvf = bus_find_device_by_of_node(&spi_bus_type, np);
+	of_node_put(np);
+	ready = xvf && device_is_bound(xvf);
+	put_device(xvf);
+	return ready ? 0 : dev_err_probe(dev, -EPROBE_DEFER, "waiting for the XVF3510\n");
+}
+
+static void sj201_rev6_shutdown(struct i2c_client *client)
+{
+	sj201_blank(i2c_get_clientdata(client));
+}
+
+static int sj201_rev6_probe(struct i2c_client *client)
+{
+	struct device *dev = &client->dev;
+	struct sj201_rev6 *rev6;
+	struct thermal_cooling_device *fan;
+	int ret;
+
+	ret = sj201_wait_xvf(dev);
+	if (ret)
+		return ret;
+
+	rev6 = devm_kzalloc(dev, sizeof(*rev6), GFP_KERNEL);
+	if (!rev6)
+		return -ENOMEM;
+	rev6->client = client;
+	memset(rev6->sent, 0xff, sizeof(rev6->sent));
+	sj201_ring_init(&rev6->ring, sj201_push_i2c);
+	i2c_set_clientdata(client, &rev6->ring);
+
+	/* Runs after the LEDs are unregistered. */
+	ret = devm_add_action_or_reset(dev, sj201_blank, &rev6->ring);
+	if (ret)
+		return ret;
+
+	ret = sj201_ring_start(dev, &rev6->ring);
+	if (ret)
+		return ret;
+
+	if (of_property_present(dev->of_node, "#cooling-cells")) {
+		fan = devm_thermal_of_cooling_device_register(dev, dev->of_node, "sj201-fan",
+							      rev6, &sj201_fan_ops);
+		if (IS_ERR(fan))
+			return dev_err_probe(dev, PTR_ERR(fan), "fan cooling device\n");
+	}
+	dev_info(dev, "%d LEDs ready on I2C address 0x%02x\n", NUM_LEDS, client->addr);
+	return 0;
+}
+
+static const struct of_device_id sj201_rev6_of_match[] = {
+	{ .compatible = "mycroft,sj201-rev6-leds" },
+	{ }
+};
+MODULE_DEVICE_TABLE(of, sj201_rev6_of_match);
+
+static struct i2c_driver sj201_rev6_driver = {
+	.probe = sj201_rev6_probe,
+	.shutdown = sj201_rev6_shutdown,
+	.driver = {
+		.name = "leds-sj201-rev6",
+		.of_match_table = sj201_rev6_of_match,
+		.dev_groups = sj201_groups,
+	},
+};
+
+static int __init sj201_init(void)
+{
+	int ret;
+
+	ret = platform_driver_register(&sj201_driver);
+	if (ret)
+		return ret;
+	ret = i2c_add_driver(&sj201_rev6_driver);
+	if (ret)
+		platform_driver_unregister(&sj201_driver);
+	return ret;
+}
+module_init(sj201_init);
+
+static void __exit sj201_exit(void)
+{
+	i2c_del_driver(&sj201_rev6_driver);
+	platform_driver_unregister(&sj201_driver);
+}
+module_exit(sj201_exit);
+
+MODULE_DESCRIPTION("Mycroft Mark II SJ201 LED ring: rev 10 WS2812 on BCM2711 PWM0, rev 6 over I2C");
+MODULE_LICENSE("Dual MIT/GPL");

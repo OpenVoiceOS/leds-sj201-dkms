@@ -6,7 +6,7 @@ import ovos_phal_plugin_sj201_leds as plugin
 
 def make(tmp_path, monkeypatch, config=None):
     dev = tmp_path / "fe20c000.sj201-leds"
-    dev.mkdir()
+    dev.mkdir(exist_ok=True)
     for attr in ("pattern", "pattern_color", "pattern_color2", "pattern_value", "pattern_period_ms",
                  "pattern_brightness"):
         (dev / attr).write_text("")
@@ -19,14 +19,10 @@ def ring(dev):
     return tuple((dev / a).read_text() for a in ("pattern", "pattern_color", "pattern_period_ms"))
 
 
-def test_start_plays_one_green_wipe_then_shows_idle(tmp_path, monkeypatch):
-    timers = []
-    monkeypatch.setattr(plugin.threading, "Timer", lambda i, fn: timers.append(FakeTimer(i, fn)) or timers[-1])
+def test_start_leaves_the_ring_to_the_boot_units(tmp_path, monkeypatch):
     _, dev, _ = make(tmp_path, monkeypatch)
-    assert ring(dev) == ("wipe", "00ff40", "1500")
-    assert timers[0].interval == 1.5
-    timers[0].fn()
-    assert ring(dev) == ("off", "000000", "3000")
+    assert ring(dev) == ("", "", "")
+    assert not (dev / "stage").exists()
 
 
 def test_states_follow_the_listener_and_the_audio(tmp_path, monkeypatch):
@@ -60,6 +56,15 @@ def test_no_driver_means_no_writes(tmp_path, monkeypatch):
     monkeypatch.setattr(plugin, "DRIVER_GLOB", str(tmp_path / "missing" / "pattern"))
     gui = plugin.SJ201LedsPlugin(bus=FakeBus(), config={})
     assert gui.device_dir is None
+
+
+def test_rev6_driver_dir_is_used(tmp_path, monkeypatch):
+    dev = tmp_path / "1-0004"
+    dev.mkdir()
+    (dev / "pattern").write_text("")
+    monkeypatch.setattr(plugin, "DRIVER_GLOB", str(tmp_path / "missing" / "pattern"))
+    monkeypatch.setattr(plugin, "REV6_DRIVER_GLOB", str(dev / "pattern"))
+    assert plugin.find_device_dir() == str(dev)
 
 
 class FakeTimer:
