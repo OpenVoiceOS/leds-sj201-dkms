@@ -26,7 +26,7 @@
 		target-path = "/soc";
 		__overlay__ {
 			sj201-leds {
-				compatible = "tigregotico,sj201-leds";
+				compatible = "mycroft,sj201-leds";
 				reg = <0x7e20c000 0x28>;
 				clocks = <&clocks 30>;	/* BCM2835_CLOCK_PWM */
 				assigned-clocks = <&clocks 30>;

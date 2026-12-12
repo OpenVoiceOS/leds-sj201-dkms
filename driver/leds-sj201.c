@@ -1006,7 +1006,7 @@ static int sj201_probe(struct platform_device *pdev)
 }
 
 static const struct of_device_id sj201_of_match[] = {
-	{ .compatible = "tigregotico,sj201-leds" },
+	{ .compatible = "mycroft,sj201-leds" },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, sj201_of_match);
@@ -1106,7 +1106,7 @@ static const struct thermal_cooling_device_ops sj201_fan_ops = {
  */
 static int sj201_wait_xvf(struct device *dev)
 {
-	struct device_node *np = of_parse_phandle(dev->of_node, "tigregotico,xvf", 0);
+	struct device_node *np = of_parse_phandle(dev->of_node, "mycroft,xvf", 0);
 	struct device *xvf;
 	bool ready;
 
@@ -1163,7 +1163,7 @@ static int sj201_rev6_probe(struct i2c_client *client)
 }
 
 static const struct of_device_id sj201_rev6_of_match[] = {
-	{ .compatible = "tigregotico,sj201-rev6-leds" },
+	{ .compatible = "mycroft,sj201-rev6-leds" },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, sj201_rev6_of_match);

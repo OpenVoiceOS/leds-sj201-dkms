@@ -27,7 +27,7 @@
 			status = "okay";
 
 			xvf: xvf3510@0 {
-				compatible = "tigregotico,sj201-xvf3510";
+				compatible = "mycroft,sj201-xvf3510";
 				reg = <0>;
 				spi-max-frequency = <5000000>;
 				#sound-dai-cells = <0>;
@@ -51,9 +51,9 @@
 			status = "okay";
 
 			amp: amplifier@2f {
-				compatible = "tigregotico,sj201-tas5806";
+				compatible = "mycroft,sj201-tas5806";
 				reg = <0x2f>;
-				tigregotico,xvf = <&xvf>;
+				mycroft,xvf = <&xvf>;
 			};
 		};
 	};

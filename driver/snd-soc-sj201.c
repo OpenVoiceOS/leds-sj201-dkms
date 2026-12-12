@@ -149,7 +149,7 @@ static int xvf_probe(struct spi_device *spi)
 }
 
 static const struct of_device_id xvf_of_match[] = {
-	{ .compatible = "tigregotico,sj201-xvf3510" },
+	{ .compatible = "mycroft,sj201-xvf3510" },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, xvf_of_match);
@@ -172,7 +172,7 @@ static struct spi_driver xvf_driver = {
 /* The amplifier gets its I2S clocks from the XVF3510, so it starts after it. */
 static int tas_wait_xvf(struct device *dev)
 {
-	struct device_node *np = of_parse_phandle(dev->of_node, "tigregotico,xvf", 0);
+	struct device_node *np = of_parse_phandle(dev->of_node, "mycroft,xvf", 0);
 	struct device *xvf;
 	bool ready;
 
@@ -308,7 +308,7 @@ static void tas_shutdown(struct i2c_client *client)
 }
 
 static const struct of_device_id tas_of_match[] = {
-	{ .compatible = "tigregotico,sj201-tas5806" },
+	{ .compatible = "mycroft,sj201-tas5806" },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, tas_of_match);
