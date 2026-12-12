@@ -143,7 +143,6 @@ struct sj201_ring {
 	ktime_t latch_end;	/* rev 10 only */
 	struct delayed_work pattern_work;
 	struct delayed_work stage_work;
-	struct delayed_work ready_work;
 	unsigned long stage_req;	/* bit i: stage i was written and not shown yet */
 	int stage_shown;	/* index in stages[], -1 before the first */
 	ktime_t stage_hold_end;
@@ -760,17 +759,15 @@ static ssize_t pattern_period_ms_store(struct device *dev, struct device_attribu
 }
 
 /*
- * Boot and shutdown stages. The units sj201-stage@.service write the boot
- * stages, the PHAL plugin writes ready. The ring shows each stage for at
- * least STAGE_HOLD_MS and only moves forward. A boot stage changes the ring
- * only while it still shows the boot pattern or a stage, so a late stage does
- * not hide a state that userspace set. The driver shows ready by itself
- * READY_AFTER_MS after multi-user.
+ * Boot and shutdown stages. The units sj201-stage@.service write every stage,
+ * ready included. The ring shows each stage for at least STAGE_HOLD_MS and
+ * only moves forward. A boot stage changes the ring only while it still shows
+ * the boot pattern or a stage, so a late stage does not hide a state that
+ * userspace set.
  */
 #define STAGE_HOLD_MS	1500
-#define READY_AFTER_MS	60000
 
-enum { STAGE_MULTI_USER = 4, STAGE_READY, STAGE_SHUTDOWN };
+enum { STAGE_READY = 5, STAGE_SHUTDOWN };
 
 static const struct {
 	const char *name;
@@ -781,7 +778,7 @@ static const struct {
 	{ "sysinit", PAT_PROGRESS, 0x0040ff, 0x000010, 40, 1500 },
 	{ "basic", PAT_PROGRESS, 0x0040ff, 0x000010, 55, 1500 },
 	{ "network-online", PAT_PROGRESS, 0x00c0c0, 0x000010, 75, 1500 },
-	[STAGE_MULTI_USER] = { "multi-user", PAT_PROGRESS, 0x00c0c0, 0x000010, 90, 1500 },
+	{ "multi-user", PAT_PROGRESS, 0x00c0c0, 0x000010, 90, 1500 },
 	[STAGE_READY] = { "ready", PAT_PROGRESS, 0x00c000, 0x000010, 100, 1500 },
 	[STAGE_SHUTDOWN] = { "shutdown", PAT_WIPE, 0xffa000, 0x000000, 0, 2000 },
 };
@@ -816,8 +813,6 @@ static void sj201_stage_frame(struct work_struct *work)
 	i = ring->stage_req & BIT(STAGE_SHUTDOWN) ? STAGE_SHUTDOWN : __ffs(ring->stage_req);
 	ring->stage_req &= ~GENMASK(i, 0);
 	ring->stage_shown = i;
-	if (i == STAGE_MULTI_USER)
-		mod_delayed_work(system_wq, &ring->ready_work, msecs_to_jiffies(READY_AFTER_MS));
 	if (i != STAGE_SHUTDOWN && !sj201_shows_boot(ring)) {
 		/* userspace owns the ring: drop the boot stages */
 		ring->stage_req = 0;
@@ -835,14 +830,6 @@ static void sj201_stage_frame(struct work_struct *work)
 	ring->stage_hold_end = ktime_add_ms(ktime_get(), STAGE_HOLD_MS);
 	if (ring->stage_req)
 		schedule_delayed_work(&ring->stage_work, msecs_to_jiffies(STAGE_HOLD_MS));
-}
-
-static void sj201_ready_timeout(struct work_struct *work)
-{
-	struct sj201_ring *ring = container_of(to_delayed_work(work), struct sj201_ring, ready_work);
-
-	guard(mutex)(&ring->lock);
-	sj201_stage_request(ring, STAGE_READY);
 }
 
 static ssize_t stage_store(struct device *dev, struct device_attribute *attr,
@@ -893,7 +880,6 @@ static void sj201_blank(void *data)
 		ring->stage_shown = ARRAY_SIZE(stages);	/* ignore later stages */
 	}
 	cancel_delayed_work_sync(&ring->stage_work);
-	cancel_delayed_work_sync(&ring->ready_work);
 	cancel_delayed_work_sync(&ring->pattern_work);
 	guard(mutex)(&ring->lock);
 	sj201_clear(ring);
@@ -906,7 +892,6 @@ static void sj201_ring_init(struct sj201_ring *ring, int (*push)(struct sj201_ri
 	mutex_init(&ring->lock);
 	INIT_DELAYED_WORK(&ring->pattern_work, sj201_pattern_frame);
 	INIT_DELAYED_WORK(&ring->stage_work, sj201_stage_frame);
-	INIT_DELAYED_WORK(&ring->ready_work, sj201_ready_timeout);
 	ring->stage_shown = -1;
 	ring->color = boot_color & 0xffffff;
 	ring->brightness = 255;

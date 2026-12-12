@@ -10,7 +10,6 @@ import threading
 from ovos_plugin_manager.templates.phal import PHALPlugin
 from ovos_utils.log import LOG
 
-READY_SHOW_MS = 1500
 # the ring brightness at volume 0, so the ring stays visible
 MIN_BRIGHTNESS = 32
 DRIVER_GLOB = "/sys/bus/platform/drivers/leds-sj201/*/pattern"
@@ -72,15 +71,6 @@ class SJ201LedsPlugin(PHALPlugin):
         for msg_type in VOLUME_REQUESTS:
             self.bus.on(msg_type, self.handle_volume_request)
         self.bus.on("mycroft.volume.get.response", self.handle_volume_report)
-        # ends the boot progress: the driver shows the ready stage, then the idle state shows
-        self.state = "idle"
-        try:
-            self._write("stage", "ready")
-        except OSError as e:
-            LOG.debug(f"no boot stage file: {e}")
-        self.volume_timer = threading.Timer(READY_SHOW_MS / 1000, self.restore)
-        self.volume_timer.daemon = True
-        self.volume_timer.start()
 
     def handle_mute(self, _):
         self.muted = True

@@ -1,7 +1,7 @@
 # Boot and shutdown
 <!-- agent-hint
 covers: how the ring shows the boot progress stage by stage, and the shutdown pattern
-source: driver/leds-sj201.c, systemd/sj201-stage@.service, driver/install.sh
+source: driver/leds-sj201.c, systemd/sj201-stage@.service, systemd/sj201-stage@ready.service.d/order.conf, driver/install.sh
 generated: no
 verify: for s in local-fs sysinit basic network-online multi-user ready shutdown; do grep -q "{ \"$s\"," driver/leds-sj201.c || exit 1; done
 see: plugin.md
@@ -21,7 +21,7 @@ The ring shows a cyan `progress` at 75 %.
 flowchart LR
     K["driver loads<br/>blue breathe"] --> L["local-fs<br/>20 %"] --> S["sysinit<br/>40 %"] --> BA["basic<br/>55 %"]
     BA --> N["network-online<br/>75 %, cyan"] --> M["multi-user<br/>90 %, cyan"]
-    M --> P["PHAL plugin starts<br/>its own states"]
+    M --> R["ready<br/>100 %, green"] --> P["optional PHAL plugin<br/>its own states"]
 ```
 
 ## Steps
@@ -31,7 +31,7 @@ The boot runs these steps:
 1. The firmware and the first seconds of the kernel. The ring is dark.
 2. The driver loads and starts a blue `breathe` with a period of 3 s. The module option `boot_animation=0` turns this off.
 3. After each boot target, the unit `sj201-stage@<target>.service` writes the name of the target to `stage`.
-4. The PHAL plugin starts with OVOS or with the HiveMind voice satellite. It writes `ready` to `stage`, and 1.5 s later it shows its idle state ([PHAL plugin](plugin.md)). When no program writes `ready`, the driver shows it 60 s after `multi-user`. No unit writes `ready`.
+4. After `multi-user.target` is reached, the unit `sj201-stage@ready.service` writes `ready` to `stage`. It needs no OVOS and no plugin. The optional PHAL plugin can change the pattern afterwards ([PHAL plugin](plugin.md)).
 
 The driver keeps each stage on the ring for 1.5 s or more, and shows the stages that arrive in that time one after the other. The ring only moves forward: a stage that is before the stage on the ring has no effect.
 

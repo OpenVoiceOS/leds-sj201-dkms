@@ -13,7 +13,7 @@ leds-sj201-dkms drives the 12-LED ring of the SJ201 board, the audio board of th
 | :--- | :--- | :--- |
 | Kernel driver | `driver/` | The module `leds-sj201`, built by DKMS for each installed kernel. It sends the WS2812 data through the PWM0 serializer of the Raspberry Pi 4 on GPIO 12. Each LED is a multicolor LED in `/sys/class/leds/sj201:rgb:N`. A pattern engine runs the animations in the kernel. |
 | systemd units | `systemd/` | Show the boot progress on the ring, stage by stage, and an amber wipe at shutdown. |
-| PHAL plugin | `ovos_phal_plugin_sj201_leds/` | Shows the OVOS state on the ring: listening, thinking, speaking, muted and a volume meter. The ring brightness follows the volume. |
+| PHAL plugin (optional) | `ovos_phal_plugin_sj201_leds/` | Shows the OVOS state on the ring: listening, thinking, speaking, muted and a volume meter. The ring brightness follows the volume. |
 
 The PHAL plugin and other user programs need no root. A udev rule lets the group `gpio` write the sysfs files.
 

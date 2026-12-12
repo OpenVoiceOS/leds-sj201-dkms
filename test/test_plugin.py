@@ -19,26 +19,10 @@ def ring(dev):
     return tuple((dev / a).read_text() for a in ("pattern", "pattern_color", "pattern_period_ms"))
 
 
-def test_start_writes_ready_then_shows_idle(tmp_path, monkeypatch):
-    timers = []
-    monkeypatch.setattr(plugin.threading, "Timer", lambda i, fn: timers.append(FakeTimer(i, fn)) or timers[-1])
-    dev = tmp_path / "fe20c000.sj201-leds"
-    dev.mkdir()
-    (dev / "stage").write_text("")
+def test_start_leaves_the_ring_to_the_boot_units(tmp_path, monkeypatch):
     _, dev, _ = make(tmp_path, monkeypatch)
-    assert (dev / "stage").read_text() == "ready"
     assert ring(dev) == ("", "", "")
-    assert timers[0].interval == 1.5
-    timers[0].fn()
-    assert ring(dev) == ("off", "000000", "3000")
-
-
-def test_start_without_stage_file_shows_idle(tmp_path, monkeypatch):
-    timers = []
-    monkeypatch.setattr(plugin.threading, "Timer", lambda i, fn: timers.append(FakeTimer(i, fn)) or timers[-1])
-    _, dev, _ = make(tmp_path, monkeypatch)
-    timers[0].fn()
-    assert ring(dev) == ("off", "000000", "3000")
+    assert not (dev / "stage").exists()
 
 
 def test_states_follow_the_listener_and_the_audio(tmp_path, monkeypatch):
