@@ -1,0 +1,15 @@
+# Final boot stage of the SJ201 ring. Standalone: it needs only the OS.
+# A drop-in sj201-stage-ready.service.d/*.conf may delay it.
+[Unit]
+Description=SJ201 ring stage ready
+After=multi-user.target sj201-stage@multi-user.service
+ConditionPathExists=/sys/class/leds/sj201:rgb:0/device/stage
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'echo ready > /sys/class/leds/sj201:rgb:0/device/stage'
+ExecStop=-/bin/sh -c 'echo shutdown > /sys/class/leds/sj201:rgb:0/device/stage'
+
+[Install]
+WantedBy=multi-user.target

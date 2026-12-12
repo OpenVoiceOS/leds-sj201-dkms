@@ -1,7 +1,7 @@
 # Boot and shutdown
 <!-- agent-hint
 covers: how the ring shows the boot progress stage by stage, and the shutdown pattern
-source: driver/leds-sj201.c, systemd/sj201-stage@.service, systemd/sj201-stage@ready.service.d/order.conf, driver/install.sh
+source: driver/leds-sj201.c, systemd/sj201-stage@.service, systemd/sj201-stage-ready.service, driver/install.sh
 generated: no
 verify: for s in local-fs sysinit basic network-online multi-user ready shutdown; do grep -q "{ \"$s\"," driver/leds-sj201.c || exit 1; done
 see: plugin.md
@@ -31,7 +31,7 @@ The boot runs these steps:
 1. The firmware and the first seconds of the kernel. The ring is dark.
 2. The driver loads and starts a blue `breathe` with a period of 3 s. The module option `boot_animation=0` turns this off.
 3. After each boot target, the unit `sj201-stage@<target>.service` writes the name of the target to `stage`.
-4. After `multi-user.target` is reached, the unit `sj201-stage@ready.service` writes `ready` to `stage`. It needs no OVOS and no plugin. The optional PHAL plugin can change the pattern afterwards ([PHAL plugin](plugin.md)).
+4. After `multi-user.target` is reached, the unit `sj201-stage-ready.service` writes `ready` to `stage`. It needs no OVOS and no plugin. The optional PHAL plugin can change the pattern afterwards ([PHAL plugin](plugin.md)).
 
 The driver keeps each stage on the ring for 1.5 s or more, and shows the stages that arrive in that time one after the other. The ring only moves forward: a stage that is before the stage on the ring has no effect.
 
@@ -58,7 +58,17 @@ To change a stage, edit the table `stages[]` in `driver/leds-sj201.c`.
 To see which stage units ran in the current boot:
 
 ```bash
-systemctl list-units --all --plain --no-legend 'sj201-stage@*'
+systemctl list-units --all --plain --no-legend 'sj201-stage*'
+```
+
+## Integration
+
+The unit `sj201-stage-ready.service` depends only on the OS. A systemd drop-in `sj201-stage-ready.service.d/*.conf` can delay `ready`, for example until a voice assistant is up. Without a drop-in, the signal of the OS applies.
+
+```ini
+# /etc/systemd/system/sj201-stage-ready.service.d/wait.conf
+[Service]
+ExecStartPre=/usr/local/bin/wait-for-assistant
 ```
 
 ---

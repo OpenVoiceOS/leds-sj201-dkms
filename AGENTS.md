@@ -13,7 +13,7 @@ leds-sj201-dkms drives the 12-LED WS2812 ring of the SJ201 board (Mycroft Mark I
 | `driver/dkms.conf`, `driver/Kbuild` | DKMS package `leds-sj201/1.0`, modules `leds-sj201` and `snd-soc-sj201` |
 | `driver/install.sh` | Root install: DKMS, overlay, `config.txt`, udev rule, helper, units |
 | `driver/99-sj201-leds.rules` | Write access for the group `gpio` |
-| `systemd/` | Unit template `sj201-stage@.service`: writes the boot stage to the driver file `stage` |
+| `systemd/` | Unit template `sj201-stage@.service` and unit `sj201-stage-ready.service`: write the boot stage to the driver file `stage` |
 | `ovos_phal_plugin_sj201_leds/` | PHAL plugin: state table, volume meter, brightness |
 | `test/` | Plugin tests against a fake sysfs directory |
 | `docs/` | User docs, start at `docs/index.md` |

@@ -48,10 +48,13 @@ for target in local-fs sysinit basic network-online multi-user; do
 done
 rm -f /etc/systemd/system/sj201-leds-stage@.service /usr/local/sbin/sj201-leds-pattern /etc/modprobe.d/sj201-leds.conf
 install -m 644 "$SYSTEMD/sj201-stage@.service" /etc/systemd/system/
-install -D -m 644 "$SYSTEMD/sj201-stage@ready.service.d/order.conf" /etc/systemd/system/sj201-stage@ready.service.d/order.conf
+install -m 644 "$SYSTEMD/sj201-stage-ready.service" /etc/systemd/system/
+# Units of earlier versions of this package: the ready instance of the template.
+rm -rf /etc/systemd/system/sj201-stage@ready.service.d
+rm -f /etc/systemd/system/multi-user.target.wants/sj201-stage@ready.service
 systemctl daemon-reload
 for target in local-fs sysinit basic network-online multi-user; do
 	systemctl add-wants "$target.target" "sj201-stage@$target.service"
 done
-systemctl add-wants multi-user.target sj201-stage@ready.service
+systemctl enable sj201-stage-ready.service
 echo "installed; reboot to apply the overlay"
