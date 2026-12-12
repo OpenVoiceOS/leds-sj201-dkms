@@ -23,8 +23,8 @@ On the Mark II, as a user in the group `gpio`:
 
 ```bash
 sudo apt install dkms device-tree-compiler linux-headers-rpi-v8 linux-headers-$(uname -r)
-cd driver && make sj201-leds.dtbo
-sudo ./install.sh
+cd driver && make
+sudo ./install.sh rev10 /path/to/app_xvf3510_int_spi_boot_v4_2_0.bin
 sudo sed -i 's/^dtparam=audio=on$/dtparam=audio=off/' /boot/firmware/config.txt
 sudo reboot
 ```

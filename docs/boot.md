@@ -35,6 +35,8 @@ The boot runs these steps:
 
 The driver keeps each stage on the ring for 1.5 s or more, and shows the stages that arrive in that time one after the other. The ring only moves forward: a stage that is before the stage on the ring has no effect.
 
+On SJ201 rev 6, the LED driver starts only after the XVF3510 driver has booted the XVF3510. A stage that finishes before then has no `stage` file to write to, so its unit does not run and the ring does not show it.
+
 A boot stage changes the ring only while the ring shows `pulse`, `breathe` or `progress`. Thus a stage that finishes late, for example `network-online` on a slow network, does not hide a state that a program set.
 
 At shutdown, systemd stops the stage units. Each unit writes `shutdown` when it stops, and the ring shows an amber `wipe`. The stage `shutdown` always changes the ring. At the last step of the shutdown, the driver turns all LEDs off.
